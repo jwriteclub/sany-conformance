@@ -1,0 +1,7 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Paths outside implementations/tlx/ that build.sh builds from, one per line (scripts/impl
+# adapter_files, docs/implementations.md). Every file under them is part of this adapter: of
+# its digest in meta.json, of the poll key and of publish's check against main.
+tools/tlxcheck

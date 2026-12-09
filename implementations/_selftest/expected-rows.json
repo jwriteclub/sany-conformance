@@ -1,0 +1,114 @@
+{
+ "S-accept": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-accept",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-class": {
+  "exit_error_codes": 255,
+  "first_position": "Root:3:7",
+  "id": "S-class",
+  "message": "Parse error",
+  "status": "ok",
+  "verdict": "reject"
+ },
+ "S-crash": {
+  "exit_error_codes": null,
+  "first_position": null,
+  "id": "S-crash",
+  "message": null,
+  "status": "crash",
+  "verdict": null
+ },
+ "S-garbage": {
+  "exit_error_codes": null,
+  "first_position": null,
+  "id": "S-garbage",
+  "message": "exit 3: something unexpected",
+  "status": "crash",
+  "verdict": null
+ },
+ "S-lib": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-lib",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-mtime": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-mtime",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-no-oracle": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-no-oracle",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-path": {
+  "exit_error_codes": 255,
+  "first_position": "Root:1:1",
+  "id": "S-path",
+  "message": "$CORPUS/sets/selftest/basic/cases/S-path/Root.tla: bad",
+  "status": "ok",
+  "verdict": "reject"
+ },
+ "S-position": {
+  "exit_error_codes": 4,
+  "first_position": "Root:4:1",
+  "id": "S-position",
+  "message": "Unknown operator",
+  "status": "ok",
+  "verdict": "reject"
+ },
+ "S-reject": {
+  "exit_error_codes": 4,
+  "first_position": "Root:3:7",
+  "id": "S-reject",
+  "message": "Unknown operator",
+  "status": "ok",
+  "verdict": "reject"
+ },
+ "S-sany-accepts": {
+  "exit_error_codes": 255,
+  "first_position": "Root:2:1",
+  "id": "S-sany-accepts",
+  "message": "Parse error",
+  "status": "ok",
+  "verdict": "reject"
+ },
+ "S-sany-crash": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-sany-crash",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-sany-rejects": {
+  "exit_error_codes": 0,
+  "first_position": null,
+  "id": "S-sany-rejects",
+  "message": null,
+  "status": "ok",
+  "verdict": "accept"
+ },
+ "S-timeout": {
+  "exit_error_codes": null,
+  "first_position": null,
+  "id": "S-timeout",
+  "message": null,
+  "status": "timeout",
+  "verdict": null
+ }
+}

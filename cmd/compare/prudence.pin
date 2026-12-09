@@ -2,5 +2,5 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The prudence commit cmd/compare builds against: github.com/jwriteclub/prudence
-# v0.1.0. scripts/compare.sh refuses any other checkout.
-54710e2da7c9aa4c53ca5df4a255b6c5fc0559e9
+# v0.2.1. scripts/compare.sh refuses any other checkout.
+e0c07f5bb89bc491bf9ccf8e14961b0eb64d5973

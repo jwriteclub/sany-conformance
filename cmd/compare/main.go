@@ -46,6 +46,9 @@ type Case struct {
 type manifestRow struct {
 	ID       string `json:"id"`
 	RootFile string `json:"root_file"`
+	// Setup is what a git checkout cannot hold (file times; see scripts/verify apply_setup).
+	// compare runs on the checkout itself, so a case with a setup is skipped, never run half set up.
+	Setup    json.RawMessage `json:"setup"`
 	Expected struct {
 		Status string `json:"status"`
 		Stdout string `json:"stdout"`
@@ -69,7 +72,12 @@ func main() {
 	flag.BoolVar(&no3d, "no-3d", false, "turn normalisation rule 3d off (with -rescore: undo it in the given results)")
 	rescore := flag.String("rescore", "", "score this results.jsonl again (no prudence or SANY run); -repo gives the case files")
 	flag.BoolVar(&sanyFromManifest, "sany-from-manifest", false, "with -rescore: derive the SANY side again from the manifests' recorded output (a recorded-SANY results file only)")
+	rows := flag.Bool("rows", false, "read cases as JSON lines on stdin and write prudence's answer to each as a row of docs/implementations.md (implementations/prudence)")
 	flag.Parse()
+
+	if *rows {
+		os.Exit(runRows(os.Stdin, os.Stdout, *stage, *jobs))
+	}
 
 	if sanyFromManifest && *rescore == "" {
 		fatal("-sany-from-manifest needs -rescore")
@@ -222,6 +230,10 @@ func loadCases(repo, only string, limit int, deep bool, idsFile string) ([]*Case
 				return nil, nil, fmt.Errorf("%s: %v", m, err)
 			}
 			if row.ID == "" {
+				continue
+			}
+			if len(row.Setup) > 0 && string(row.Setup) != "null" {
+				fmt.Fprintf(os.Stderr, "compare: skipping %s: it needs a setup (%s) that compare does not apply\n", row.ID, row.Setup)
 				continue
 			}
 			if wantIDs != nil && !wantIDs[row.ID] {

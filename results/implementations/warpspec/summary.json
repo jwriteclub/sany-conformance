@@ -1,0 +1,26 @@
+{
+ "disagreements": {
+  "class": 27,
+  "crash": 1,
+  "no-answer": 0,
+  "position": 582,
+  "sany-accepts-impl-rejects": 12,
+  "sany-rejects-impl-accepts": 3,
+  "timeout": 0
+ },
+ "excluded": {
+  "generated": 5,
+  "no_oracle_row": 0,
+  "sany_crash": 30
+ },
+ "logical": {
+  "agree": 8889,
+  "pct": "93.43"
+ },
+ "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+ "scored": 9514,
+ "verdict": {
+  "agree": 9498,
+  "pct": "99.83"
+ }
+}

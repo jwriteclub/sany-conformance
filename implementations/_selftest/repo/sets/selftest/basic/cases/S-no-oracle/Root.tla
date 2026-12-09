@@ -1,0 +1,3 @@
+\* selftest: accept
+---- MODULE Root ----
+====

@@ -1,0 +1,33 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Run scripts/impl selftest (offline, seconds) on pull requests that touch the implementations
+# pipeline. Among its checks: implementations-poll.yml's push paths filter covers every poll
+# key input (each extra-files path, scripts/impl KEY_FILES, CORPUS_DIRS and the expected
+# output), so a change that adds an input without the filter fails here instead of merging.
+name: implementations-selftest
+on:
+  pull_request:
+    paths:
+      - implementations/**
+      - scripts/impl
+      - scripts/verify
+      - cmd/compare/**
+      - tools/tlxcheck/**
+      - .github/workflows/implementations*.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+jobs:
+  selftest:
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: selftest
+        run: scripts/impl selftest

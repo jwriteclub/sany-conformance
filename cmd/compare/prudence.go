@@ -35,6 +35,13 @@ var abandonedChecks atomic.Int64
 // Support modules are read from the case directory (links into libs/ included), which
 // is where SANY finds them; standard modules come from prudence itself.
 //
+// The root file is found as SANY's command line finds it (lookupRoot, rootfile.go): the
+// root name without a final ".tla" in any letter case, plus ".tla". That file is read
+// and given to prudence as Request.Path. When it is not in the case directory, prudence
+// is not called and the answer is SANY's: class missing-module with the one error
+// "Cannot find the specified file <root>." and no position, and a note that the driver
+// gave it. When SANY would read the root from its own jar, the case is a crash.
+//
 // Rendering into Norm:
 //   - an error diagnostic from the lexical or syntax phase: class parse-error
 //   - an error diagnostic from the semantic phase: class semantic-error
@@ -52,15 +59,47 @@ var abandonedChecks atomic.Int64
 // authoritative, so the position is put in SANY's terms by sanyPosition below.
 //
 // visits is the case's Options.MaxAcquisitionVisits (0: prudence's default).
-func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int) (n Norm) {
+func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int) Norm {
+	n, _ := runPrudence(caseDir, root, stage, timeout, visits)
+	return n
+}
+
+// firstError is the first error diagnostic in prudence's own order (before sortDiags):
+// its projection into SANY's terms and the diagnostic itself, with every error
+// diagnostic in prudence's order, and prudence's Result.Aborted. The -rows mode reads it.
+type firstError struct {
+	Diag Diag
+	Raw  prudence.Diagnostic
+	All  []prudence.Diagnostic
+	// Aborted is Result.Aborted: semantic analysis stopped at an error SANY throws
+	// (Generator's `throw errors.addMessage`), for which SANY prints "Fatal errors in
+	// semantic processing" and its -error-codes exit is 255.
+	Aborted bool
+}
+
+// noteRootNotFound marks a Norm the driver gave in SANY's place for a missing root file.
+const noteRootNotFound = "driver: SANY's root-file lookup found no file (prudence not called)"
+
+// runPrudence is RunPrudence, also returning the first error (nil when there is none).
+func runPrudence(caseDir, root, stage string, timeout time.Duration, visits int) (n Norm, first *firstError) {
 	defer func() {
 		if r := recover(); r != nil {
-			n = Norm{Class: ClassCrash, Note: fmt.Sprintf("prudence panic: %v", r)}
+			n, first = Norm{Class: ClassCrash, Note: fmt.Sprintf("prudence panic: %v", r)}, nil
 		}
 	}()
+	look, err := lookupRoot(caseDir, root)
+	switch {
+	case err != nil:
+		return Norm{Class: ClassCrash, Note: err.Error()}, nil
+	case look.Unmodelled != "":
+		return Norm{Class: ClassCrash, Note: look.Unmodelled}, nil
+	case !look.Found:
+		return Norm{Class: ClassMissing, Diags: []Diag{{Msg: look.NotFound}}, Note: noteRootNotFound}, nil
+	}
+	root = look.File
 	text, err := os.ReadFile(filepath.Join(caseDir, root))
 	if err != nil {
-		return Norm{Class: ClassCrash, Note: err.Error()}
+		return Norm{Class: ClassCrash, Note: err.Error()}, nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -106,10 +145,10 @@ func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int)
 	case a = <-done:
 	case <-time.After(timeout + checkGrace):
 		abandonedChecks.Add(1)
-		return Norm{Class: ClassTimeout, Note: fmt.Sprintf("no answer %s after the %s deadline; Check abandoned", checkGrace, timeout)}
+		return Norm{Class: ClassTimeout, Note: fmt.Sprintf("no answer %s after the %s deadline; Check abandoned", checkGrace, timeout)}, nil
 	}
 	if a.panic != nil {
-		return Norm{Class: ClassCrash, Note: fmt.Sprintf("prudence panic: %v", a.panic)}
+		return Norm{Class: ClassCrash, Note: fmt.Sprintf("prudence panic: %v", a.panic)}, nil
 	}
 	res, err := a.res, a.err
 	if ctx.Err() != nil {
@@ -118,10 +157,10 @@ func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int)
 		if err != nil {
 			note += "; Check returned: " + err.Error()
 		}
-		return Norm{Class: ClassTimeout, Note: note}
+		return Norm{Class: ClassTimeout, Note: note}, nil
 	}
 	if err != nil {
-		return Norm{Class: ClassCrash, Note: "Check returned error: " + err.Error()}
+		return Norm{Class: ClassCrash, Note: "Check returned error: " + err.Error()}, nil
 	}
 	comp := map[prudence.Completion]string{prudence.CompletionComplete: "complete", prudence.CompletionIncomplete: "incomplete"}[res.Completion]
 	if comp == "" {
@@ -130,7 +169,8 @@ func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int)
 	var info []InfoDiag
 	defer func() { n.Completion, n.Level, n.Info = comp, string(res.Level), info }()
 	var diags []Diag
-	var offs []int // per diag: root-file byte offset, or -1 (not a root-file semantic diagnostic)
+	var raws []prudence.Diagnostic // per diag: the diagnostic as prudence gave it
+	var offs []int                 // per diag: root-file byte offset, or -1 (not a root-file semantic diagnostic)
 	class := ""
 	for _, d := range res.Diagnostics {
 		if d.Severity != prudence.SeverityError {
@@ -161,10 +201,11 @@ func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int)
 		}
 		u := unitOf(d)
 		if u != nil && !u.valid() {
-			return Norm{Class: ClassCrash, Note: fmt.Sprintf("invalid Diagnostic.Unit %+v on %s %q", *u, d.Code, d.Message)}
+			return Norm{Class: ClassCrash, Note: fmt.Sprintf("invalid Diagnostic.Unit %+v on %s %q", *u, d.Code, d.Message)}, nil
 		}
 		dg, off := projectDiag(caseDir, root, text, d, u)
 		diags = append(diags, dg)
+		raws = append(raws, d)
 		offs = append(offs, off)
 		if class == ClassCycle || class == ClassMissing {
 			continue
@@ -180,13 +221,14 @@ func RunPrudence(caseDir, root, stage string, timeout time.Duration, visits int)
 		if class == ClassSemantic && !no3d {
 			note = splitNestedUnits(text, diags, offs)
 		}
+		first = &firstError{Diag: diags[0], Raw: raws[0], All: raws, Aborted: res.Aborted}
 		sortDiags(diags)
-		return Norm{Class: class, Diags: diags, Note: note}
+		return Norm{Class: class, Diags: diags, Note: note}, first
 	}
 	if res.Completion == prudence.CompletionComplete {
-		return Norm{Class: ClassOK}
+		return Norm{Class: ClassOK}, nil
 	}
-	return Norm{Class: ClassIncomp, Note: fmt.Sprintf("level %s", res.Level)}
+	return Norm{Class: ClassIncomp, Note: fmt.Sprintf("level %s", res.Level)}, nil
 }
 
 // reportedUnit is prudence's Diagnostic.Unit as the comparison reads it: the module

@@ -1,0 +1,128 @@
+{
+ "implementations": {
+  "manyan": {
+   "branch": "main",
+   "commit": "e6a6b12e7aa9ac7319238a109521c63015be9efa",
+   "commit_date": "2026-12-10T02:18:52+13:00",
+   "disagreements": {
+    "class": 9,
+    "crash": 0,
+    "no-answer": 0,
+    "position": 1229,
+    "sany-accepts-impl-rejects": 59,
+    "sany-rejects-impl-accepts": 37,
+    "timeout": 0
+   },
+   "logical": {
+    "agree": 8180,
+    "pct": "85.98"
+   },
+   "oracle": {
+    "label": "v1.8.0",
+    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+   },
+   "repo": "https://github.com/soasme/manyan",
+   "results": "results/implementations/manyan/",
+   "scored": 9514,
+   "verdict": {
+    "agree": 9418,
+    "pct": "98.99"
+   },
+   "version": "manyan version 0.23.2"
+  },
+  "prudence": {
+   "branch": "main",
+   "commit": "e0c07f5bb89bc491bf9ccf8e14961b0eb64d5973",
+   "commit_date": "2026-12-09T07:45:51-07:00",
+   "disagreements": {
+    "class": 0,
+    "crash": 0,
+    "no-answer": 0,
+    "position": 0,
+    "sany-accepts-impl-rejects": 0,
+    "sany-rejects-impl-accepts": 0,
+    "timeout": 0
+   },
+   "logical": {
+    "agree": 9514,
+    "pct": "100.00"
+   },
+   "oracle": {
+    "label": "v1.8.0",
+    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+   },
+   "repo": "https://github.com/jwriteclub/prudence",
+   "results": "results/implementations/prudence/",
+   "scored": 9514,
+   "verdict": {
+    "agree": 9514,
+    "pct": "100.00"
+   },
+   "version": "prudence e0c07f5bb89b (library), driver cmd/compare -rows, go1.26.10"
+  },
+  "tlx": {
+   "branch": "main",
+   "commit": "4bb05fc1ff1355c232903d5d31f514802a259feb",
+   "commit_date": "2026-12-09T06:53:13-08:00",
+   "disagreements": {
+    "class": 49,
+    "crash": 0,
+    "no-answer": 0,
+    "position": 2864,
+    "sany-accepts-impl-rejects": 162,
+    "sany-rejects-impl-accepts": 168,
+    "timeout": 0
+   },
+   "logical": {
+    "agree": 6271,
+    "pct": "65.91"
+   },
+   "oracle": {
+    "label": "v1.8.0",
+    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+   },
+   "repo": "https://github.com/tlaplus-x/tlx",
+   "results": "results/implementations/tlx/",
+   "scored": 9514,
+   "verdict": {
+    "agree": 9184,
+    "pct": "96.53"
+   },
+   "version": "tlx 0.2.1 4bb05fc1ff13 via tlxcheck (rustc 1.100.1)"
+  },
+  "warpspec": {
+   "branch": "master",
+   "commit": "b008049d0584f9b48a90eafdf9b2216cf9664f51",
+   "commit_date": "2026-12-09T07:40:49-06:00",
+   "disagreements": {
+    "class": 27,
+    "crash": 1,
+    "no-answer": 0,
+    "position": 582,
+    "sany-accepts-impl-rejects": 12,
+    "sany-rejects-impl-accepts": 3,
+    "timeout": 0
+   },
+   "logical": {
+    "agree": 8889,
+    "pct": "93.43"
+   },
+   "oracle": {
+    "label": "v1.8.0",
+    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+   },
+   "repo": "https://github.com/praveenperera/warpspec",
+   "results": "results/implementations/warpspec/",
+   "scored": 9514,
+   "verdict": {
+    "agree": 9498,
+    "pct": "99.83"
+   },
+   "version": "warpspec 0.3.1"
+  }
+ }
+}
