@@ -10,10 +10,15 @@
 //!
 //! It calls `tlx_sema::Program::load`, the same call as tlx's own `check`
 //! example, so no model checking happens. One JSON object on stdout:
-//! `{"ok":bool,"crash":string|null,"errors":[{"file","line","col","message"}]}`.
-//! Exit status 0 when the call returned, 2 on bad usage, 101 on a panic
-//! (still reported as JSON). No tlx source is changed.
+//! `{"ok":bool,"crash":string|null,"errors":[{"file","line","col","message","parse"}]}`.
+//! `parse` is true when the error's file fails `parse_modules` on its own, i.e.
+//! the error is a syntax error rather than a semantic one (false for a file it
+//! cannot read, such as a bundled module or a missing one). `line` and `col`
+//! are tlx's: 1-based, the column in bytes. Exit status 0 when the call
+//! returned, 2 on bad usage, 101 on a panic (still reported as JSON). No tlx
+//! source is changed. implementations/tlx/ builds it against tlx's tip.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use tlx_sema::Program;
@@ -41,7 +46,7 @@ fn esc(s: &str) -> String {
 fn run_parse(file: PathBuf) -> String {
     let src = match std::fs::read_to_string(&file) {
         Ok(s) => s,
-        Err(e) => return format!("{{\"ok\":false,\"crash\":null,\"errors\":[{{\"file\":{},\"line\":0,\"col\":0,\"message\":{}}}]}}", esc(&file.display().to_string()), esc(&e.to_string())),
+        Err(e) => return format!("{{\"ok\":false,\"crash\":null,\"errors\":[{{\"file\":{},\"line\":0,\"col\":0,\"message\":{},\"parse\":false}}]}}", esc(&file.display().to_string()), esc(&e.to_string())),
     };
     match tlx_front::parse::parse_modules(&src, tlx_front::ast::FileId(0)) {
         Ok(_) => "{\"ok\":true,\"crash\":null,\"errors\":[]}".to_string(),
@@ -50,7 +55,7 @@ fn run_parse(file: PathBuf) -> String {
                 .iter()
                 .map(|e| {
                     format!(
-                        "{{\"file\":{},\"line\":{},\"col\":{},\"message\":{}}}",
+                        "{{\"file\":{},\"line\":{},\"col\":{},\"message\":{},\"parse\":true}}",
                         esc(&file.display().to_string()),
                         e.span.line,
                         e.span.col,
@@ -63,20 +68,35 @@ fn run_parse(file: PathBuf) -> String {
     }
 }
 
+/// Whether the file at `path` fails tlx's parser on its own; false when it
+/// cannot be read.
+fn fails_parse(path: &std::path::Path) -> bool {
+    match std::fs::read_to_string(path) {
+        Ok(src) => tlx_front::parse::parse_modules(&src, tlx_front::ast::FileId(0)).is_err(),
+        Err(_) => false,
+    }
+}
+
 fn run(file: PathBuf, includes: Vec<PathBuf>) -> String {
     match Program::load(&file, &includes) {
         Ok(_) => "{\"ok\":true,\"crash\":null,\"errors\":[]}".to_string(),
         Err(errors) => {
+            let mut parsed: HashMap<PathBuf, bool> = HashMap::new();
             let items: Vec<String> = errors
                 .iter()
                 .map(|e| {
                     let f = e.file.as_ref().map(|p| p.display().to_string()).unwrap_or_default();
+                    let parse = match e.file.as_ref() {
+                        Some(p) => *parsed.entry(p.as_ref().clone()).or_insert_with(|| fails_parse(p)),
+                        None => false,
+                    };
                     format!(
-                        "{{\"file\":{},\"line\":{},\"col\":{},\"message\":{}}}",
+                        "{{\"file\":{},\"line\":{},\"col\":{},\"message\":{},\"parse\":{}}}",
                         esc(&f),
                         e.span.line,
                         e.span.col,
-                        esc(&e.message)
+                        esc(&e.message),
+                        parse
                     )
                 })
                 .collect();

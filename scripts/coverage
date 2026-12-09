@@ -1,0 +1,1028 @@
+#!/usr/bin/env python3
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+"""Measure the deterministic v1 logical coverage of SANY: JaCoCo branch outcomes on stock
+classes, reached from the logical harness, with no judgement in the number. The same jar,
+toolchain, corpus and rubric give byte-identical coverage.json, units.tsv.gz and misses.tsv,
+however the cases are split into shards. See docs/coverage.md, "Logical coverage (v1)".
+
+    scripts/coverage api-check --jar J
+    scripts/coverage prepare --jar J --out PREP [--staticreach BIN]
+    scripts/coverage record --prep PREP --out DIR [--shard I/N] [--jobs N] [--cases FILE] [--only RX]
+    scripts/coverage merge --prep PREP --out DIR [--cases FILE | --partial] [--gate GATE] SHARD_DIR...
+    scripts/coverage count --prep PREP [--gate GATE] DIR      rerun only the count on a merged DIR
+    scripts/coverage rewrite --jar J --staticreach BIN --adapter ID --out DIR
+    scripts/coverage gate --adapter ID --stock ORACLE_DIR --rewritten ORACLE_DIR --out GATE
+    scripts/coverage summary --label L --commit C DIR
+    scripts/coverage selftest --prep PREP --work W [--cases rubric/coverage-sample.txt]
+    scripts/coverage leak --prep PREP --work W [--cases FILE]
+
+prepare checks the jar's API (SanySettings, SilentSanyOutput and the four-argument
+SANY.parse, which arrived in v1.8.0), compiles tools/harness/LogicalProbe.java against the
+jar and BranchProbes against the pinned JaCoCo core, unpacks the classes and works out the
+agent's include list. A jar without that API (a missing class or no four-argument parse)
+gets coverage.json with status "unsupported" and prepare still exits 0, printing
+supported=false. Anything else that goes wrong (javap fails, or the harness does not compile
+against a jar that has the API) exits 2: a broken tool is never "unsupported". api-check
+exits 0 for supported, 1 for unsupported and 2 for such a failure.
+
+record runs each case in its own JVM: a private copy of the case, the JVM flags of
+rubric/oracle.conf, its own java.io.tmpdir, the JaCoCo agent, and LogicalProbe, which parses
+the spec under the seven settings of rubric/coverage.conf. A timeout, a nonzero exit, a
+missing exec file or a malformed result record is a failure of the run: the case is retried
+once, then record exits 3 and records nothing. A case pinned by discard-case in
+rubric/coverage.conf keeps its result row but contributes no probes (a stack overflow strikes
+at a different depth in each run). The pin decides, not the run: a pinned case must throw a
+discard-on-throw class under every setting and no other case may throw one under any, or the
+case fails the run. It merges the per-case exec files into one canonical shard.exec.
+
+merge checks the shards are one complete set recorded under the same inputs, that those
+inputs (rubric, harness, scopes, scripts, staticreach sources, JVM) are this checkout's and
+that the prep directory's staticreach was built from its sources, and that the discard set
+is the pinned one again over the whole set. It then writes the per-arm and per-method tables
+(BranchProbes report) and runs `staticreach count`, which checks soundness (S1-S5,
+docs/coverage.md), applies the cuts and writes the outputs. Any failed check exits nonzero
+with no coverage.json.
+
+rewrite and gate serve the adapters (docs/adapters/). rewrite writes the stock jar with one
+adapter's rewrite applied (or, for a gate group, the rewrites of every member that applies),
+and its jar.json, into DIR and prints applied=true; when the adapter does not apply to the
+jar (no match, or its precondition fails; for a group, no member applies) it writes nothing
+and prints applied=false. gate compares the merged oracle recorded on that jar
+(scripts/oracle) with the stock jar's and writes the result into the gate file, one record
+per adapter or group. The gate passes only when the two oracle.jsonl are the same bytes.
+merge and count pass the gate file to `staticreach count`; without a passing record an
+adapter is reported and not applied.
+
+selftest records the pinned sample three ways (1 shard and 1 job, 3 shards and 3 jobs, 7
+shards and 2 jobs) and requires byte-identical outputs. leak records the sample once with
+one JVM per case and once with one JVM per case and setting, and reports the difference.
+"""
+import argparse
+import concurrent.futures
+import gzip
+import hashlib
+import importlib.machinery
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+BP_SRC = "cmd/staticreach/java/org/jacoco/core/internal/analysis/BranchProbes.java"
+BP_CLASS = "org.jacoco.core.internal.analysis.BranchProbes"
+HARNESS_SRC = "tools/harness/LogicalProbe.java"
+SCHEMA = "sany-coverage/2"
+API_ENTRIES = ("tla2sany/drivers/SanySettings.class", "tla2sany/output/SilentSanyOutput.class")
+API_PARSE = re.compile(r"public static (?:final )?tla2sany\.drivers\.SanyExitCode parse\(tla2sany\.modanalyzer\.SpecObj, java\.lang\.String, "
+                       r"tla2sany\.output\.SanyOutput, tla2sany\.drivers\.SanySettings\)")
+RE_THROW = re.compile(r"^[\w$.]+$")
+# The local default for --jobs: the CPU count, at most 16 (hosts are shared). CI passes --jobs.
+DEFAULT_JOBS = max(1, min(16, os.cpu_count() or 1))
+
+
+def load(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    spec = importlib.util.spec_from_loader(name, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+O = load("sany_oracle", os.path.join(HERE, "oracle"))
+V = O.V
+
+
+def die(msg, code=1):
+    print("coverage: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def conf():
+    """rubric/coverage.conf: the settings matrix, scope, headline root and timeout."""
+    settings, discard, pinned, other = [], [], [], {}
+    for k, v in O.read_conf("coverage.conf"):
+        if k == "setting":
+            name, _, expr = v.partition("\t")
+            settings.append({"name": name.strip(), "java": expr.strip()})
+        elif k == "discard-on-throw":
+            if not RE_THROW.match(v):
+                die("rubric/coverage.conf: bad discard-on-throw %r" % v)
+            discard.append(v)
+        elif k == "discard-case":
+            if not re.fullmatch(r"[\w.-]+", v) or v in pinned:
+                die("rubric/coverage.conf: bad or repeated discard-case %r" % v)
+            pinned.append(v)
+        elif k in other:
+            die("rubric/coverage.conf repeats %s" % k)
+        else:
+            other[k] = v
+    for k in ("scope", "headline-root", "timeout-seconds"):
+        if k not in other:
+            die("rubric/coverage.conf has no %s" % k)
+    if not settings:
+        die("rubric/coverage.conf has no setting rows")
+    if pinned and not discard:
+        die("rubric/coverage.conf pins discard-case rows but names no discard-on-throw class")
+    return {"settings": settings, "discard": sorted(discard), "discard_cases": sorted(pinned),
+            "scope": other["scope"], "root": other["headline-root"],
+            "timeout": int(other["timeout-seconds"]), "sample": other.get("sample")}
+
+
+def check_harness_matches_conf(c):
+    """Each setting row's expression is on the harness line marked "// <i> <name>", in order."""
+    with open(os.path.join(ROOT, HARNESS_SRC), encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    marked = []
+    for line in lines:
+        m = re.match(r"^\s*(.*?),?\s*// (\d+) (\w+)\s*$", line)
+        if m:
+            marked.append((int(m.group(2)), m.group(3), m.group(1).strip()))
+    want = [(i, s["name"], s["java"]) for i, s in enumerate(c["settings"])]
+    if marked != want:
+        die("%s settings %s do not match rubric/coverage.conf %s" % (HARNESS_SRC, marked, want))
+
+
+def sha256_file(p):
+    return V.sha256_file(p)
+
+
+def lock_hash(name):
+    for line in open(os.path.join(ROOT, "rubric", "toolchain.lock"), encoding="utf-8"):
+        w = line.rstrip("\n").split("\t")
+        if len(w) == 4 and w[0] == name:
+            return w[2]
+    die("rubric/toolchain.lock has no %s" % name)
+
+
+def tool_env():
+    env = {}
+    for k in ("JAVA_HOME", "JACOCO_AGENT", "JACOCO_ANT"):
+        v = os.environ.get(k)
+        if not v or not os.path.exists(v):
+            die("%s is not set; run: eval \"$(scripts/toolchain)\"" % k, 2)
+        env[k] = v
+    return env
+
+
+def run(argv, **kw):
+    p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw)
+    return p.returncode, p.stdout.decode("utf-8", "replace")
+
+
+def write_text(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def write_json(path, obj):
+    write_text(path, json.dumps(obj, sort_keys=True, indent=1, ensure_ascii=False) + "\n")
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def jar_description(jar):
+    p = os.path.join(os.path.dirname(os.path.abspath(jar)), "jar.json")
+    if os.path.exists(p):
+        return read_json(p)
+    return json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "classdigest"), jar],
+                                     stdout=subprocess.PIPE, check=True).stdout)
+
+
+# ---- api-check and prepare -------------------------------------------------------------
+
+def api_problem(jar, java_home):
+    """None when the jar has the API LogicalProbe needs, else the first reason it does not."""
+    with zipfile.ZipFile(jar) as z:
+        names = set(z.namelist())
+    for e in API_ENTRIES:
+        if e not in names:
+            return "no %s in the jar" % e
+    # The entries are there, so the jar claims the API: a javap failure is a broken tool or
+    # jar, never "unsupported".
+    code, out = run([os.path.join(java_home, "bin", "javap"), "-cp", jar, "-public", "tla2sany.drivers.SANY"])
+    if code != 0:
+        die("javap tla2sany.drivers.SANY failed (exit %d):\n%s" % (code, out), 2)
+    if not API_PARSE.search(out):
+        return "no SANY.parse(SpecObj, String, SanyOutput, SanySettings) in the jar"
+    return None
+
+
+def cmd_api_check(a):
+    env = tool_env()
+    why = api_problem(a.jar, env["JAVA_HOME"])
+    print("supported" if why is None else "unsupported: " + why)
+    return 0 if why is None else 1
+
+
+def includes_of(jar):
+    """The agent's includes: every package holding a class in the jar, as "pkg.*", minus those
+    a shorter one already covers, sorted and joined by ':'. Computed, never written by hand."""
+    pkgs = set()
+    with zipfile.ZipFile(jar) as z:
+        for n in z.namelist():
+            if n.endswith(".class") and "/" in n and not n.startswith("META-INF/"):
+                pkgs.add(n.rsplit("/", 1)[0].replace("/", "."))
+    keep = []
+    for p in sorted(pkgs):
+        if not any(p.startswith(k + ".") for k in keep):
+            keep.append(p)
+    return ":".join(k + ".*" for k in keep)
+
+
+def unpack(jar, dest):
+    if os.path.exists(dest):
+        shutil.rmtree(dest)
+    with zipfile.ZipFile(jar) as z:
+        for info in z.infolist():
+            if info.filename.endswith(".class"):
+                z.extract(info, dest)
+
+
+def coverage_version():
+    with open(os.path.join(ROOT, "rubric", "coverage.conf"), encoding="utf-8") as f:
+        for line in f:
+            k, _, v = line.rstrip("\n").partition("\t")
+            if k == "coverage-version":
+                return v.strip()
+    sys.exit("coverage: rubric/coverage.conf has no coverage-version")
+
+
+def unsupported(out, jar, why):
+    doc = {"schema": SCHEMA, "status": "unsupported", "reason": why, "coverage_version": coverage_version(),
+           "jar": {k: v for k, v in sorted(jar_description(jar).items()) if k != "jar_sha256"}}
+    write_json(os.path.join(out, "coverage.json"), doc)
+    write_json(os.path.join(out, "prep.json"), {"supported": False, "reason": why})
+    print("supported=false")
+    print("coverage: unsupported jar: %s" % why, file=sys.stderr)
+    return 0
+
+
+def cmd_prepare(a):
+    env = tool_env()
+    c = conf()
+    check_harness_matches_conf(c)
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+    for n in os.listdir(out):
+        p = os.path.join(out, n)
+        shutil.rmtree(p) if os.path.isdir(p) else os.remove(p)
+    jh = env["JAVA_HOME"]
+    why = api_problem(a.jar, jh)
+    if why:
+        return unsupported(out, a.jar, why)
+    harness = os.path.join(out, "harness")
+    os.makedirs(harness)
+    code, text = run([os.path.join(jh, "bin", "javac"), "--release", "17", "-encoding", "UTF-8", "-nowarn",
+                      "-cp", a.jar, "-d", harness, os.path.join(ROOT, HARNESS_SRC)])
+    if code != 0:
+        # The jar has the API, so the harness must compile against it; if not, that is a
+        # failure to fix, not an unsupported jar.
+        die("javac LogicalProbe against a jar with the API failed:\n" + text, 2)
+    check_harness_dir(harness)
+    bp = os.path.join(out, "bp")
+    os.makedirs(bp)
+    code, text = run([os.path.join(jh, "bin", "javac"), "--release", "17", "-encoding", "UTF-8", "-nowarn",
+                      "-cp", env["JACOCO_ANT"], "-d", bp, os.path.join(ROOT, BP_SRC)])
+    if code != 0:
+        die("javac BranchProbes:\n" + text)
+    shutil.copyfile(a.jar, os.path.join(out, "tla2tools.jar"))
+    write_json(os.path.join(out, "jar.json"), jar_description(a.jar))
+    unpack(a.jar, os.path.join(out, "classes"))
+    if a.staticreach:
+        shutil.copyfile(a.staticreach, os.path.join(out, "staticreach"))
+        os.chmod(os.path.join(out, "staticreach"), 0o755)
+    prep = {"supported": True, "includes": includes_of(a.jar),
+            "harness_sha256": sha256_file(os.path.join(harness, "LogicalProbe.class"))}
+    write_json(os.path.join(out, "prep.json"), prep)
+    print("supported=true")
+    return 0
+
+
+def check_harness_dir(harness):
+    """The harness is exactly LogicalProbe.class: an inner or anonymous class would escape
+    the S5 call-set check, and the agent's excludes=LogicalProbe* would hide its probes."""
+    got = sorted(os.listdir(harness))
+    if got != ["LogicalProbe.class"]:
+        die("%s holds %s; it must hold exactly LogicalProbe.class (no inner or anonymous classes)" % (harness, got))
+
+
+def load_prep(path, need_classes=False):
+    prep = read_json(os.path.join(path, "prep.json"))
+    if not prep.get("supported"):
+        die("%s: the jar is not supported: %s" % (path, prep.get("reason")))
+    prep["dir"] = os.path.abspath(path)
+    prep["jar"] = os.path.join(prep["dir"], "tla2tools.jar")
+    prep["harness"] = os.path.join(prep["dir"], "harness")
+    prep["bp"] = os.path.join(prep["dir"], "bp")
+    prep["classes"] = os.path.join(prep["dir"], "classes")
+    check_harness_dir(prep["harness"])
+    if sha256_file(os.path.join(prep["harness"], "LogicalProbe.class")) != prep["harness_sha256"]:
+        die("%s: LogicalProbe.class does not match prep.json" % path)
+    if need_classes and not os.path.isdir(prep["classes"]):
+        unpack(prep["jar"], prep["classes"])
+    return prep
+
+
+def branchprobes(java, prep, args):
+    env = tool_env()
+    code, text = run([java, "-Xmx2g", "-cp", prep["bp"] + os.pathsep + env["JACOCO_ANT"], BP_CLASS] + args)
+    if code != 0:
+        die("BranchProbes %s failed:\n%s" % (args[0], text))
+
+
+# ---- record ----------------------------------------------------------------------------
+
+def read_case_file(path):
+    ids = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#"):
+                ids.append(line)
+    if len(ids) != len(set(ids)):
+        die("%s lists a case twice" % path)
+    return ids
+
+
+def selected_cases(a):
+    """oracle's selection (every manifest case, --only, --shard), restricted to --cases."""
+    cases = O.selected_cases(a)
+    if getattr(a, "cases", None):
+        want = read_case_file(a.cases)
+        have = {c["id"] for c in V.load_manifests(ROOT, None)}
+        missing = sorted(set(want) - have)
+        if missing:
+            die("%s names cases the manifests do not have: %s" % (a.cases, missing[:5]))
+        want = set(want)
+        cases = [c for c in cases if c["id"] in want]
+    return cases
+
+
+class CovRunner(V.Runner):
+    """verify's Runner with one more way to run a case: LogicalProbe under the JaCoCo agent."""
+
+    def __init__(self, ra, prep, agent, settings, per_setting):
+        super().__init__(ra)
+        self.prep = prep
+        self.agent = agent
+        self.settings = settings
+        self.per_setting = per_setting
+
+    def agent_arg(self, dest):
+        return ("-javaagent:%s=destfile=%s,append=false,output=file,dumponexit=true,jmx=false,sessionid=logical,"
+                "includes=%s,excludes=LogicalProbe*,inclbootstrapclasses=false,inclnolocationclasses=false"
+                % (self.agent, dest, self.prep["includes"]))
+
+    def record(self, case, execdir):
+        """(results, exec files) or (None, why). The exec files are moved into execdir."""
+        d = self.next_dir()
+        run_dir = os.path.join(d, "case")
+        try:
+            V.copy_case(case, run_dir)
+            tmp = os.path.join(d, "tmp")
+            os.makedirs(tmp)
+            args = list(self.jvm_args) + ["-Djava.io.tmpdir=" + tmp]
+            cp = self.prep["harness"] + os.pathsep + self.jar
+            runs = [None] if not self.per_setting else list(range(len(self.settings)))
+            results, execs = [], []
+            for k in runs:
+                dest = os.path.join(d, "case.exec" if k is None else "case-%d.exec" % k)
+                argv = [self.java] + args + [self.agent_arg(dest), "-cp", cp, "LogicalProbe", case["root_file"]]
+                if k is not None:
+                    argv.append(str(k))
+                code, timed, so, se, _ = self.spawn(argv, run_dir, "probe", os.path.join(d, "out"))
+                if timed:
+                    return None, "timeout"
+                if code != 0:
+                    return None, "exit %d: %s" % (code, se.decode("utf-8", "replace")[-300:].replace("\n", " | "))
+                got, why = self.parse(so.decode("utf-8", "replace"), [k] if k is not None else range(len(self.settings)))
+                if why:
+                    return None, why
+                if not os.path.exists(dest) or os.path.getsize(dest) == 0:
+                    return None, "no exec file"
+                results += got
+                execs.append(dest)
+            names = []
+            for i, e in enumerate(execs):
+                name = "%s.exec" % case["id"] if len(execs) == 1 else "%s.%d.exec" % (case["id"], i)
+                shutil.move(e, os.path.join(execdir, name))
+                names.append(name)
+            return results, names
+        except Exception as e:  # An infrastructure failure must never look like a result.
+            return None, "infra: %r" % (e,)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    @staticmethod
+    def parse(stdout, want):
+        """The R records in order, then DONE as the last line. SANY's own prints, if any,
+        are ignored: they are not part of the record."""
+        lines = stdout.replace("\r\n", "\n").rstrip("\n").split("\n")
+        if not lines or lines[-1] != "DONE":
+            return None, "no DONE"
+        recs = [l for l in lines[:-1] if l.startswith("R\t")]
+        want = list(want)
+        if len(recs) != len(want):
+            return None, "%d result records, want %d" % (len(recs), len(want))
+        out = []
+        for i, l in zip(want, recs):
+            w = l.split("\t")
+            if len(w) != 4 or w[1] != str(i) or w[2] not in ("exit", "throw"):
+                return None, "bad record %r" % l
+            if w[2] == "exit" and not re.fullmatch(r"-?\d+", w[3]) or w[2] == "throw" and not RE_THROW.match(w[3]):
+                return None, "bad record %r" % l
+            out.append("%s:%s" % (w[2], w[3]))
+        return out, None
+
+
+def discarded(c, cid):
+    """A case is discarded when rubric/coverage.conf pins it (discard-case). The rubric
+    decides, never the run: discard_problem checks the run agrees."""
+    return cid in c["discard_cases"]
+
+
+def discard_problem(c, cid, results):
+    """None when the case's results agree with the pinned discard set, else why not. A
+    pinned case must throw a discard-on-throw class under every setting; any other case
+    must throw one under none. So a case that overflows the stack only some of the time,
+    or a new one that overflows, fails the run instead of moving the number."""
+    threw = [x.startswith("throw:") and x[6:] in c["discard"] for x in results]
+    if discarded(c, cid):
+        if not results or not all(threw):
+            return "pinned by discard-case, but not every setting threw %s: %s" % ("/".join(c["discard"]), " ".join(results))
+    elif any(threw):
+        return "threw %s, but rubric/coverage.conf does not pin it with discard-case" % "/".join(c["discard"])
+    return None
+
+
+PROVENANCE_KEYS = ("coverage_version", "rubric_files", "tools", "jar", "jvm", "jvm_flags", "agent_includes", "env",
+                   "settings", "discard_on_throw", "discard_cases", "timeout_seconds")
+
+
+def provenance(prep, c, r, java):
+    """Everything coverage.json says about how it was measured; nothing about sharding.
+    merge recomputes it for the current checkout and requires the shards' to equal it."""
+    props, _ = O.env_props(java)
+    jar = read_json(os.path.join(prep["dir"], "jar.json"))
+    return {
+        "coverage_version": coverage_version(),
+        "rubric_files": {n: O.file_digest("rubric/" + n) for n in sorted(os.listdir(os.path.join(ROOT, "rubric")))
+                         if os.path.isfile(os.path.join(ROOT, "rubric", n))},
+        "tools": {
+            "LogicalProbe.class": prep["harness_sha256"],
+            "LogicalProbe.java": O.file_digest(HARNESS_SRC),
+            "BranchProbes.java": O.file_digest(BP_SRC),
+            "scopes.conf": O.file_digest("cmd/staticreach/scopes.conf"),
+            "staticreach_src": staticreach_src(),
+            "scripts/coverage": O.file_digest("scripts/coverage"),
+            "scripts/oracle": O.file_digest("scripts/oracle"),
+            "scripts/verify": O.file_digest("scripts/verify"),
+            "jacoco": "0.8.15",
+            "jacoco-agent_sha256": lock_hash("jacoco-agent"),
+            "jacoco-ant_sha256": lock_hash("jacoco-ant"),
+        },
+        "jar": {k: jar[k] for k in sorted(jar) if k != "jar_sha256"},
+        "jvm": {k: props.get(k) for k in ("java.vendor", "java.runtime.version", "java.vm.name", "os.arch")},
+        "jvm_flags": r["jvm_flags"],
+        "agent_includes": prep["includes"],
+        "env": r["env"],
+        "settings": c["settings"],
+        "discard_on_throw": c["discard"],
+        "discard_cases": c["discard_cases"],
+        "timeout_seconds": c["timeout"],
+    }
+
+
+SHARD_FREE = ("shard", "cases", "quarantined", "discarded", "shard_exec_sha256", "results_sha256", "jobs")
+
+
+def cmd_record(a):
+    env = tool_env()
+    c = conf()
+    check_harness_matches_conf(c)
+    prep = load_prep(a.prep)
+    r = O.rubric()
+    bad = O.env_check(a.java, r)
+    if bad:
+        for b in bad:
+            print("coverage: " + b, file=sys.stderr)
+        return 2
+    q = O.quarantine(O.jar_commit(prep["jar"]))
+    cases = selected_cases(a)
+    out = os.path.abspath(a.out)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    execdir = os.path.join(out, "execs")
+    os.makedirs(execdir)
+    work = tempfile.mkdtemp(prefix="coverage-", dir=a.work)
+    ra = O.Args()
+    ra.java, ra.jar, ra.jvm_arg, ra.timeout = a.java, prep["jar"], r["jvm_flags"], c["timeout"]
+    ra.isolate_tmp, ra.libs_root, ra.work, ra.no_strict = True, None, work, True
+    runner = CovRunner(ra, prep, env["JACOCO_AGENT"], c["settings"], a.per_setting)
+
+    def one(case):
+        if case["id"] in q:
+            return case, None, None
+        problem = V.check_files(case)
+        if problem:
+            return case, None, "bad case: " + problem
+        res, info = runner.record(case, execdir)
+        if res is None:
+            res, info = runner.record(case, execdir)
+        if res is None:
+            return case, None, info
+        why = discard_problem(c, case["id"], res)
+        if why:
+            for n in info:
+                os.remove(os.path.join(execdir, n))
+            return case, None, why
+        return case, (res, info), None
+
+    rows, execs, failures = [], [], []
+    done = 0
+    try:
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
+            for case, got, why in ex.map(one, cases):
+                done += 1
+                if why:
+                    failures.append((case["id"], why))
+                elif got is None:
+                    rows.append("%s\tquarantined\n" % case["id"])
+                else:
+                    rows.append(case["id"] + "\t" + "\t".join(got[0]) + "\n")
+                    paths = [os.path.join(execdir, n) for n in got[1]]
+                    if discarded(c, case["id"]):
+                        for p in paths:
+                            os.remove(p)
+                    else:
+                        execs += paths
+                if done % 500 == 0:
+                    print("%d of %d" % (done, len(cases)), file=sys.stderr, flush=True)
+    finally:
+        runner.close()
+        shutil.rmtree(work, ignore_errors=True)
+    if failures:
+        write_text(os.path.join(out, "failures.tsv"), "".join("%s\t%s\n" % x for x in sorted(failures)))
+        for cid, why in sorted(failures):
+            print("coverage: %s: %s" % (cid, why), file=sys.stderr)
+        print("coverage: %d cases did not give a result; nothing recorded" % len(failures), file=sys.stderr)
+        shutil.rmtree(execdir, ignore_errors=True)
+        return 3
+    rows.sort()
+    execs.sort()
+    argfile = os.path.join(out, "execs.txt")
+    write_text(argfile, "".join(e + "\n" for e in execs))
+    branchprobes(a.java, prep, ["merge", os.path.join(out, "shard.exec"), "@" + argfile])
+    os.remove(argfile)
+    shutil.rmtree(execdir)
+    body = "".join(rows)
+    write_text(os.path.join(out, "results.tsv"), body)
+    meta = provenance(prep, c, r, a.java)
+    meta.update({
+        "corpus_identity": O.corpus_identity(),
+        "case_list": sha256_file(a.cases) if a.cases else None,
+        "only": a.only,
+        "per_setting": bool(a.per_setting),
+        "shard": a.shard or "0/1",
+        "cases": len(rows),
+        "quarantined": sum(1 for x in rows if x.endswith("\tquarantined\n")),
+        "discarded": sum(1 for x in rows if discarded(c, x.split("\t", 1)[0]) and not x.endswith("\tquarantined\n")),
+        "results_sha256": O.sha256_text(body),
+        "shard_exec_sha256": sha256_file(os.path.join(out, "shard.exec")),
+    })
+    write_json(os.path.join(out, "meta.json"), meta)
+    print("coverage: %d cases, %d exec files merged, shard.exec %s" % (len(rows), len(execs), meta["shard_exec_sha256"][:16]),
+          file=sys.stderr)
+    return 0
+
+
+# ---- merge and count -------------------------------------------------------------------
+
+TABLES = ("branches.tsv", "methods.tsv", "arms.tsv")
+
+
+def staticreach_src():
+    """The digest of cmd/staticreach's Go sources, as `staticreach srchash` prints it."""
+    go = sorted(n for n in os.listdir(os.path.join(ROOT, "cmd/staticreach")) if n.endswith(".go") and not n.endswith("_test.go"))
+    lines = "".join("%s  %s\n" % (sha256_file(os.path.join(ROOT, "cmd/staticreach", n)), n) for n in go)
+    return hashlib.sha256(lines.encode()).hexdigest()
+
+
+def check_staticreach(prep):
+    """The prep directory's staticreach was built from this checkout's sources."""
+    sr = os.path.join(prep["dir"], "staticreach")
+    if not os.path.exists(sr):
+        die("no %s; build it: go build -o %s ./cmd/staticreach" % (sr, sr))
+    code, out = run([sr, "srchash"])
+    if code != 0 or out.strip() != staticreach_src():
+        die("%s was not built from this checkout's cmd/staticreach (srchash %r, checkout %s); rebuild it"
+            % (sr, out.strip()[:80], staticreach_src()))
+
+
+def check_discards(c, rows):
+    """Every case agrees with the pinned discard set, and every pinned case exists."""
+    bad = []
+    for cid in sorted(rows):
+        res = rows[cid].split("\t")[1:]
+        if res == ["quarantined"]:
+            continue
+        why = discard_problem(c, cid, res)
+        if why:
+            bad.append("%s: %s" % (cid, why))
+    have = {x["id"] for x in V.load_manifests(ROOT, None)}
+    for cid in c["discard_cases"]:
+        if cid not in have:
+            bad.append("discard-case %s names no case in the manifests" % cid)
+    if bad:
+        die("merge: the discard set is not the pinned one:\n  " + "\n  ".join(bad))
+
+
+def cmd_merge(a):
+    tool_env()
+    c = conf()
+    check_harness_matches_conf(c)
+    prep = load_prep(a.prep, need_classes=True)
+    check_staticreach(prep)
+    metas, rows = [], {}
+    for d in a.shards:
+        m = read_json(os.path.join(d, "meta.json"))
+        with open(os.path.join(d, "results.tsv"), encoding="utf-8") as f:
+            body = f.read()
+        if O.sha256_text(body) != m["results_sha256"]:
+            die("merge: %s: results.tsv does not match its meta.json" % d)
+        if sha256_file(os.path.join(d, "shard.exec")) != m["shard_exec_sha256"]:
+            die("merge: %s: shard.exec does not match its meta.json" % d)
+        for line in body.splitlines():
+            cid = line.split("\t", 1)[0]
+            if cid in rows:
+                die("merge: %s appears in two shards" % cid)
+            rows[cid] = line
+        metas.append(m)
+    base = {k: v for k, v in metas[0].items() if k not in SHARD_FREE}
+    for m in metas[1:]:
+        if {k: v for k, v in m.items() if k not in SHARD_FREE} != base:
+            die("merge: shards were recorded under different settings")
+    if base.get("tools", {}).get("LogicalProbe.class") != prep["harness_sha256"]:
+        die("merge: shards were recorded with another harness than %s" % a.prep)
+    # The count uses this checkout's rubric, scopes and staticreach: they must be what the
+    # shards were recorded under.
+    now = provenance(prep, c, O.rubric(), a.java)
+    differ = sorted(k for k in set(now) | set(PROVENANCE_KEYS) if base.get(k) != now.get(k))
+    for k in ("tools", "rubric_files"):
+        if k in differ:
+            differ += ["%s.%s" % (k, n) for n in sorted(set(now[k]) | set(base.get(k) or {}))
+                       if (base.get(k) or {}).get(n) != now[k].get(n)]
+    if differ:
+        differ = sorted(set(differ))
+        die("merge: the shards were recorded under other inputs than this checkout and %s: %s" % (a.prep, ", ".join(differ)))
+    check_discards(c, rows)
+    shards = sorted(m["shard"] for m in metas)
+    n = {int(s.split("/")[1]) for s in shards}
+    if len(n) != 1 or sorted(int(s.split("/")[0]) for s in shards) != list(range(n.pop())):
+        die("merge: shards %s are not a complete set" % shards)
+    if a.partial:
+        want = set(rows)
+    elif a.cases:
+        want = set(read_case_file(a.cases))
+    elif base.get("only") or base.get("case_list"):
+        die("merge: the shards recorded a subset of the cases; say --cases FILE (or --partial)")
+    else:
+        want = {c["id"] for c in V.load_manifests(ROOT, None)}
+    if set(rows) != want:
+        missing, extra = sorted(want - set(rows)), sorted(set(rows) - want)
+        die("merge: %d cases missing (%s), %d unexpected (%s)" % (len(missing), missing[:5], len(extra), extra[:5]))
+    out = os.path.abspath(a.out)
+    if os.path.exists(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    body = "".join(rows[k] + "\n" for k in sorted(rows))
+    O.write_gz(os.path.join(out, "results.tsv.gz"), body)
+    execs = [os.path.join(d, "shard.exec") for d in sorted(a.shards, key=lambda d: read_json(os.path.join(d, "meta.json"))["shard"])]
+    tmp = tempfile.mkdtemp(prefix="coverage-merge-", dir=out)
+    branchprobes(a.java, prep, ["report", prep["classes"]] + [os.path.join(tmp, n) for n in TABLES] + execs)
+    for n in TABLES:
+        with open(os.path.join(tmp, n), encoding="utf-8") as f:
+            O.write_gz(os.path.join(out, n + ".gz"), f.read())
+    shutil.rmtree(tmp)
+    meta = dict(base)
+    meta.update(cases=len(rows), quarantined=sum(1 for v in rows.values() if v.endswith("\tquarantined")),
+                discarded=sorted(k for k, v in rows.items() if discarded(c, k) and not v.endswith("\tquarantined")),
+                results_sha256=O.sha256_text(body))
+    write_json(os.path.join(out, "meta-in.json"), meta)
+    return count(prep, out, a.gate)
+
+
+def count(prep, out, gate=None):
+    """staticreach count on a merged directory: soundness, cuts, adapters, tally, outputs."""
+    env = tool_env()
+    c = conf()
+    check_staticreach(prep)
+    sr = os.path.join(prep["dir"], "staticreach")
+    argv = [sr, "-root", ROOT, "-classes", prep["classes"], "-jdk", env["JAVA_HOME"],
+            "-scopes", os.path.join(ROOT, "cmd/staticreach/scopes.conf"), "-out", out,
+            "count", "-scope", c["scope"], "-headline-root", c["root"],
+            "-branches", os.path.join(out, "branches.tsv.gz"), "-methods", os.path.join(out, "methods.tsv.gz"),
+            "-arms", os.path.join(out, "arms.tsv.gz"),
+            "-harness", os.path.join(prep["harness"], "LogicalProbe.class"), "-meta", os.path.join(out, "meta-in.json")]
+    if gate:
+        argv += ["-gate", gate]
+    p = subprocess.run(argv)
+    return p.returncode
+
+
+def cmd_count(a):
+    prep = load_prep(a.prep, need_classes=True)
+    return count(prep, os.path.abspath(a.dir), a.gate)
+
+
+# ---- adapters: the rewritten jar and the gate ----------------------------------
+
+def cmd_rewrite(a):
+    env = tool_env()
+    out = os.path.abspath(a.out)
+    if os.path.realpath(out) == os.path.realpath(os.path.dirname(os.path.abspath(a.jar))):
+        die("rewrite: --out is the directory of the stock jar; the rewritten jar needs its own", 2)
+    os.makedirs(out, exist_ok=True)
+    jar = os.path.join(out, "tla2tools.jar")
+    for n in ("tla2tools.jar", "jar.json"):
+        if os.path.exists(os.path.join(out, n)):
+            os.remove(os.path.join(out, n))
+    tmp = tempfile.mkdtemp(prefix="coverage-rewrite-")
+    try:
+        unpack(a.jar, os.path.join(tmp, "classes"))
+        code, text = run([os.path.abspath(a.staticreach), "-root", ROOT, "-classes", os.path.join(tmp, "classes"), "-jdk", env["JAVA_HOME"],
+                          "-scopes", os.path.join(ROOT, "cmd/staticreach/scopes.conf"), "rewrite", "-adapter", a.adapter,
+                          "-jar", os.path.abspath(a.jar), "-o", jar])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    sys.stderr.write(text)
+    if code == 3:
+        if os.path.exists(jar):
+            os.remove(jar)
+        print("applied=false")
+        return 0
+    if code != 0:
+        die("staticreach rewrite failed (exit %d)" % code, 2)
+    m = re.search(r"^rewrite\t%s\t([0-9a-f]{64})$" % re.escape(a.adapter), text, re.M)
+    if not m:
+        die("staticreach rewrite did not name the rewritten class", 2)
+    stock = jar_description(a.jar)
+    doc = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "classdigest"), jar], stdout=subprocess.PIPE, check=True).stdout)
+    doc.update({"source": "adapter", "adapter": a.adapter, "tlaplus_commit": stock.get("tlaplus_commit"),
+                "stock_class_digest": stock["class_digest"], "rewritten_class_sha256": m.group(1)})
+    write_json(os.path.join(out, "jar.json"), doc)
+    print("applied=true")
+    return 0
+
+
+GATE_FREE = ("jar", "shard", "shards", "cases", "quarantined", "oracle_sha256")
+
+
+def cmd_gate(a):
+    metas, sums = {}, {}
+    for side, d in (("stock", a.stock), ("rewritten", a.rewritten)):
+        metas[side] = read_json(os.path.join(d, "meta.json"))
+        sums[side] = sha256_file(os.path.join(d, "oracle.jsonl"))
+        if sums[side] != metas[side]["oracle_sha256"]:
+            die("gate: %s: oracle.jsonl does not match its meta.json" % d, 2)
+    sj, rj = metas["stock"]["jar"], metas["rewritten"]["jar"]
+    if rj.get("adapter") != a.adapter or rj.get("stock_class_digest") != sj.get("class_digest"):
+        die("gate: %s was not recorded on the %s rewrite of the jar of %s" % (a.rewritten, a.adapter, a.stock), 2)
+    differ = sorted(k for k in set(metas["stock"]) | set(metas["rewritten"])
+                    if k not in GATE_FREE and metas["stock"].get(k) != metas["rewritten"].get(k))
+    if differ or metas["stock"]["cases"] != metas["rewritten"]["cases"]:
+        die("gate: the two oracles were recorded under different settings or cases: %s" % ", ".join(differ or ["cases"]), 2)
+    if metas["stock"]["cases"] != len(V.load_manifests(ROOT, None)):
+        die("gate: the oracles hold %d cases, the manifests %d; a gate needs every case" % (
+            metas["stock"]["cases"], len(V.load_manifests(ROOT, None))), 2)
+    tiers = {}
+    for tier in sorted(O.rubric()["tiers"]):
+        p = subprocess.run([sys.executable, os.path.join(HERE, "oracle"), "diff", os.path.join(a.stock, "oracle.jsonl"),
+                            os.path.join(a.rewritten, "oracle.jsonl"), "--tier", tier], stdout=subprocess.PIPE)
+        if p.returncode not in (0, 1):
+            die("gate: oracle diff --tier %s failed" % tier, 2)
+        tiers[tier] = json.loads(p.stdout)["cases_differing"]
+    rec = {"class_digest": sj["class_digest"], "rewritten_class_sha256": rj["rewritten_class_sha256"],
+           "stock_oracle_sha256": sums["stock"], "rewritten_oracle_sha256": sums["rewritten"],
+           "cases": metas["stock"]["cases"], "tiers_cases_differing": tiers,
+           "identical": sums["stock"] == sums["rewritten"] and not any(tiers.values())}
+    doc = read_json(a.out) if os.path.exists(a.out) else {}
+    doc[a.adapter] = rec
+    write_json(a.out, doc)
+    print("gate %s: %s; stock oracle %s, rewritten %s; cases differing by tier %s" % (
+        a.adapter, "identical" if rec["identical"] else "DIFFERS", sums["stock"], sums["rewritten"],
+        ", ".join("%s %d" % kv for kv in sorted(tiers.items()))))
+    return 0
+
+
+# ---- summary ---------------------------------------------------------------------------
+
+def cmd_summary(a):
+    cov = read_json(os.path.join(a.dir, "coverage.json"))
+    out = ["## SANY logical coverage: %s (`%s`)" % (a.label, a.commit[:12]), ""]
+    if cov.get("status") != "ok":
+        out.append("Status **%s**: %s" % (cov.get("status"), cov.get("reason", "")))
+        print("\n".join(out))
+        return 0
+    h = cov["headline"]
+    out += ["Headline: `%s`, JaCoCo branch outcomes reached from the logical harness (scope `%s`, %d settings)."
+            % (h["root"], cov["scope"]["name"], len(cov["settings"])), "",
+            "| | covered | total | % |", "|---|---:|---:|---:|"]
+    for k in ("handwritten", "generated", "all"):
+        out.append("| %s | %d | %d | %s |" % (k, h[k]["covered"], h[k]["total"], h[k]["pct"]))
+    if "simplified" in cov:
+        out += ["", "With adapters (docs/adapters/). The headline above never changes; `simplified` leaves out the units of the applied "
+                "adapters.", "", "| | handwritten | generated | all |", "|---|---:|---:|---:|"]
+        s = cov["simplified"]
+        out.append("| simplified | %s |" % " | ".join("%d of %d (%s%%)" % (s[c]["covered"], s[c]["total"], s[c]["pct"])
+                                                    for c in ("handwritten", "generated", "all")))
+        out += ["", "| adapter | status | sites in scope | units matched | of them hit | units excluded | of them hit | gate |",
+                "|---|---|---:|---:|---:|---:|---:|---|"]
+        for ad in cov["adapters"]:
+            out.append("| %s | %s | %d | %d | %d | %d | %d | %s |" % (
+                ad["id"], ad["status"], ad["sites_in_scope"], ad["units_matched"], ad["units_matched_hit"],
+                ad["units_excluded"], ad["units_excluded_hit"], ad.get("gate", {}).get("result", "")))
+    o = cov["other_reached"]
+    out += ["", "Also reached, outside the headline:", "", "| package | methods | covered | total | % |", "|---|---:|---:|---:|---:|"]
+    for p in o["packages"]:
+        out.append("| %s | %d | %d | %d | %s |" % (p["package"], p["methods_reached"], p["covered"], p["total"], p["pct"]))
+    out += ["", "| | |", "|---|---|"]
+    for k, v in (("cases", cov["cases"]), ("quarantined", cov["quarantined"]),
+                 ("discarded (%s)" % ", ".join(cov.get("discard_on_throw", [])), ", ".join(cov.get("discarded", [])) or "none"),
+                 ("methods reached", cov["scope"]["methods_reached"]),
+                 ("units sha256", "`%s`" % cov["units"]["sha256"]), ("class digest", "`%s`" % cov["jar"].get("class_digest")),
+                 ("coverage version", cov.get("coverage_version")), ("corpus identity", "`%s`" % (cov.get("corpus_identity") or "")[:12])):
+        out.append("| %s | %s |" % (k, v))
+    print("\n".join(out))
+    return 0
+
+
+# ---- selftest and leak -----------------------------------------------------------------
+
+def sub(args):
+    """Run this script again; its output goes to our stderr."""
+    p = subprocess.run([sys.executable, os.path.realpath(__file__)] + args, stdout=sys.stderr)
+    if p.returncode != 0:
+        die("failed (%d): coverage %s" % (p.returncode, " ".join(args)))
+
+
+def same(a, b):
+    with open(a, "rb") as x, open(b, "rb") as y:
+        return x.read() == y.read()
+
+
+def record_and_merge(a, tag, n, jobs, extra=()):
+    base = os.path.join(a.work, tag)
+    shards = []
+    for i in range(n):
+        d = os.path.join(base, "shard-%d" % i)
+        sub(["record", "--prep", a.prep, "--java", a.java, "--shard", "%d/%d" % (i, n), "--jobs", str(jobs),
+             "--cases", a.cases, "--out", d] + (["--corpus-commit", a.corpus_commit] if a.corpus_commit else []) + list(extra))
+        shards.append(d)
+    sub(["merge", "--prep", a.prep, "--java", a.java, "--cases", a.cases, "--out", os.path.join(base, "result")] + shards)
+    return base, shards
+
+
+OUTPUTS = ("coverage.json", "units.tsv.gz", "misses.tsv", "exclusions.tsv", "branches.tsv.gz", "methods.tsv.gz", "arms.tsv.gz", "results.tsv.gz")
+
+
+def cmd_selftest(a):
+    a.work = os.path.abspath(a.work)
+    a.cases = os.path.abspath(a.cases or os.path.join(ROOT, conf()["sample"]))
+    plans = (("s1", 1, 1), ("s3", 3, 3), ("s7", 7, 2))
+    bases = {}
+    for tag, n, jobs in plans:
+        print("selftest: %d shard(s), %d job(s)" % (n, jobs), file=sys.stderr, flush=True)
+        bases[tag] = record_and_merge(a, tag, n, jobs)
+    bad = []
+    first = os.path.join(bases["s1"][0], "result")
+    for tag in ("s3", "s7"):
+        for f in OUTPUTS:
+            if not same(os.path.join(first, f), os.path.join(bases[tag][0], "result", f)):
+                bad.append("%s differs between 1 shard and %s" % (f, tag))
+    prep = load_prep(a.prep)
+    remerged = os.path.join(a.work, "s3-remerged.exec")
+    branchprobes(a.java, prep, ["merge", remerged] + [os.path.join(s, "shard.exec") for s in bases["s3"][1]])
+    if not same(remerged, os.path.join(bases["s1"][1][0], "shard.exec")):
+        bad.append("the 1-shard shard.exec differs from the merge of the 3-shard execs")
+    cov = read_json(os.path.join(first, "coverage.json"))
+    h = cov["headline"]
+    print("selftest: %d cases; %s handwritten %d/%d, generated %d/%d; units sha256 %s" % (
+        cov["cases"], h["root"], h["handwritten"]["covered"], h["handwritten"]["total"], h["generated"]["covered"],
+        h["generated"]["total"], cov["units"]["sha256"]))
+    for b in bad:
+        print("selftest: FAIL: " + b)
+    if not bad:
+        print("selftest: ok: %s identical across 1, 3 and 7 shards; shard.exec equals the merge of the 3 shard execs" % ", ".join(OUTPUTS))
+    return 1 if bad else 0
+
+
+def cmd_leak(a):
+    """The in-JVM settings leak: one JVM per case versus one JVM per case and setting."""
+    a.work = os.path.abspath(a.work)
+    a.cases = os.path.abspath(a.cases or os.path.join(ROOT, conf()["sample"]))
+    one, _ = record_and_merge(a, "per-case", 1, a.jobs)
+    each, _ = record_and_merge(a, "per-setting", 1, a.jobs, ["--per-setting"])
+    rows = {}
+    for tag, base in (("per_case", one), ("per_setting", each)):
+        with gzip.open(os.path.join(base, "result", "units.tsv.gz"), "rt", encoding="utf-8") as f:
+            for line in f.read().splitlines()[1:]:
+                w = line.split("\t")
+                rows.setdefault(tuple(w[:5]), {})[tag] = w[6]
+    only_case = sorted(k for k, v in rows.items() if v.get("per_case") == "1" and v.get("per_setting") != "1")
+    only_setting = sorted(k for k, v in rows.items() if v.get("per_setting") == "1" and v.get("per_case") != "1")
+    with gzip.open(os.path.join(one, "result", "results.tsv.gz"), "rt", encoding="utf-8") as f:
+        r1 = f.read()
+    with gzip.open(os.path.join(each, "result", "results.tsv.gz"), "rt", encoding="utf-8") as f:
+        r2 = f.read()
+    rdiff = [(x, y) for x, y in zip(r1.splitlines(), r2.splitlines()) if x != y]
+    report = {"cases": len(r1.splitlines()), "units_hit_only_with_one_jvm_per_case": len(only_case),
+              "units_hit_only_with_one_jvm_per_setting": len(only_setting), "results_rows_differing": len(rdiff),
+              "only_per_case": ["\t".join(k) for k in only_case], "only_per_setting": ["\t".join(k) for k in only_setting],
+              "results_differing": rdiff[:50]}
+    write_json(os.path.join(a.work, "leak.json"), report)
+    print(json.dumps({k: v for k, v in report.items() if not isinstance(v, list)}, sort_keys=True))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    s = ap.add_subparsers(dest="cmd", required=True)
+    p = s.add_parser("api-check")
+    p.add_argument("--jar", required=True)
+    p = s.add_parser("prepare")
+    p.add_argument("--jar", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--staticreach", help="a built cmd/staticreach to put in the prep directory")
+    p = s.add_parser("record")
+    p.add_argument("--prep", required=True)
+    p.add_argument("--java", default=os.path.join(os.environ.get("JAVA_HOME", ""), "bin", "java"))
+    p.add_argument("--out", required=True)
+    p.add_argument("--shard", help="I/N: only cases whose id hashes to I mod N")
+    p.add_argument("--cases", help="only the case ids in this file (one per line, # comments)")
+    p.add_argument("--only", help="only case ids matching this regular expression (for trials)")
+    p.add_argument("--jobs", type=int, default=DEFAULT_JOBS)
+    p.add_argument("--work", default=None)
+    p.add_argument("--corpus-commit")
+    p.add_argument("--per-setting", action="store_true", help="one JVM per case and setting (the leak experiment; not the number)")
+    p = s.add_parser("merge")
+    p.add_argument("--prep", required=True)
+    p.add_argument("--java", default=os.path.join(os.environ.get("JAVA_HOME", ""), "bin", "java"))
+    p.add_argument("--out", required=True)
+    p.add_argument("--cases", help="the shards recorded exactly these cases")
+    p.add_argument("--partial", action="store_true", help="do not require any case set (trials)")
+    p.add_argument("--gate", help="the gate file of the adapters (scripts/coverage gate)")
+    p.add_argument("shards", nargs="+")
+    p = s.add_parser("count")
+    p.add_argument("--prep", required=True)
+    p.add_argument("--gate", help="the gate file of the adapters (scripts/coverage gate)")
+    p.add_argument("dir")
+    p = s.add_parser("rewrite")
+    p.add_argument("--jar", required=True)
+    p.add_argument("--staticreach", required=True, help="a built cmd/staticreach")
+    p.add_argument("--adapter", required=True)
+    p.add_argument("--out", required=True)
+    p = s.add_parser("gate")
+    p.add_argument("--adapter", required=True)
+    p.add_argument("--stock", required=True, help="the merged oracle of the stock jar")
+    p.add_argument("--rewritten", required=True, help="the merged oracle of the rewritten jar")
+    p.add_argument("--out", required=True, help="the gate file; other adapters' records in it are kept")
+    p = s.add_parser("summary")
+    p.add_argument("--label", required=True)
+    p.add_argument("--commit", required=True)
+    p.add_argument("dir")
+    for name in ("selftest", "leak"):
+        p = s.add_parser(name)
+        p.add_argument("--prep", required=True)
+        p.add_argument("--java", default=os.path.join(os.environ.get("JAVA_HOME", ""), "bin", "java"))
+        p.add_argument("--work", required=True)
+        p.add_argument("--cases", help="default: the sample named in rubric/coverage.conf")
+        p.add_argument("--corpus-commit", help="the corpus commit to record (default: git HEAD)")
+        if name == "leak":
+            p.add_argument("--jobs", type=int, default=DEFAULT_JOBS)
+    a = ap.parse_args()
+    if getattr(a, "java", None) and os.sep in a.java:
+        a.java = os.path.abspath(a.java)
+    if getattr(a, "work", None) and a.cmd in ("record",):
+        a.work = os.path.abspath(a.work)
+    if getattr(a, "cases", None):
+        a.cases = os.path.abspath(a.cases)
+    if getattr(a, "gate", None):
+        a.gate = os.path.abspath(a.gate)
+    return {"api-check": cmd_api_check, "prepare": cmd_prepare, "record": cmd_record, "merge": cmd_merge, "count": cmd_count,
+            "rewrite": cmd_rewrite, "gate": cmd_gate,
+            "summary": cmd_summary, "selftest": cmd_selftest, "leak": cmd_leak}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

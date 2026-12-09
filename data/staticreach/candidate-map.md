@@ -64,7 +64,7 @@ Scopes:
 
 **What a port has to match, under RTA: handwritten 86.3% (3082 of 3573) by specs and 88.5% (3163 of 3573) by the union; generated, with the ternary as constant, 81.4% (5089 of 6251) and 81.5% (5095 of 6251).** Raw scopes stay in the table above. Coverage here means the code ran. It does not mean any output was checked.
 
-`port` is `tla2sany.SANY.main` with three things taken out, each a named line in `scopes.conf` that Chris can veto:
+`port` is `tla2sany.SANY.main` with three things taken out, each a named line in `scopes.conf`; deleting the line puts it back in scope:
 
 - `explorer`, a line cut: the `-d` block that creates an `Explorer`.
 - XMLExporter: not an entry; nothing in the command line reaches it.
@@ -221,7 +221,7 @@ Do the methods semantic nodes implement for `ExploreNode` drop out once `Explore
 | `toString(int, Errors)` | 30 (234) | 27 (224) | 30 (234) | 27 (224) |
 | `levelDataToString` | 11 (26) | 0 (0) | 11 (26) | 0 (0) |
 
-`walkGraph`, `walkGaph` and `levelDataToString` drop out. **Depth-taking `toString` does not.** Its route is `SymbolTable.toString()`, which calls `Context.getContextEntryStringVector`: `SymbolTable` is instantiated, so its `toString()` counts as a JDK callback. The bytecode has 0 direct calls or string concatenations on that type, so only the assumption that the JDK may stringify any instantiated object keeps it. No report ran it. In `cli-noexp` this is a what-if, not applied: without that one method's calls 27 of these `toString` methods (224 branches) drop and 0 (0 branches) stay, and the whole scope falls by 319 branches. Proving that no `SymbolTable` reaches a JDK call needs points-to analysis, so the raw scopes keep them. Chris chose to cut it by hand in `port`, as the named entry `symboltable-tostring` in `scopes.conf`, which he can veto.
+`walkGraph`, `walkGaph` and `levelDataToString` drop out. **Depth-taking `toString` does not.** Its route is `SymbolTable.toString()`, which calls `Context.getContextEntryStringVector`: `SymbolTable` is instantiated, so its `toString()` counts as a JDK callback. The bytecode has 0 direct calls or string concatenations on that type, so only the assumption that the JDK may stringify any instantiated object keeps it. No report ran it. In `cli-noexp` this is a what-if, not applied: without that one method's calls 27 of these `toString` methods (224 branches) drop and 0 (0 branches) stay, and the whole scope falls by 319 branches. Proving that no `SymbolTable` reaches a JDK call needs points-to analysis, so the raw scopes keep them. I chose to cut it by hand in `port`, as the named entry `symboltable-tostring` in `scopes.conf`; deleting that line undoes it.
 
 The cut removes 374 branches under RTA in all, 196 of them in those explore methods. Largest classes (methods, branches): `Explorer` 11, 106; `OpApplNode` 1, 40; `OpDefNode` 3, 38; `DotExplorerVisitor` 8, 24; `SyntaxTreeNode` 1, 22; `ModuleNode` 3, 14; `ExternalModuleTable` 6, 12; `APSubstInNode` 1, 10; `SubstInNode` 1, 10; `Context` 4, 8; `ExternalModuleTable$ExternalModuleTableEntry` 4, 8; `DotExplorerVisitor$NoopTable` 2, 6;
 
@@ -365,5 +365,5 @@ What deciding the rest would take: the remaining missed branches sit inside reac
 | `data/staticreach/specs-cli.xml.gz` | `4756c202ba9d23cb` |
 | `data/staticreach/union.xml.gz` | `356d3044cb710524` |
 | `data/staticreach/generated-missed.tsv` | `dff1d5800303177d` |
-| scopes file | `c0db0903c7bf09cb` |
+| scopes file | `6aa58c44fd699fef` |
 

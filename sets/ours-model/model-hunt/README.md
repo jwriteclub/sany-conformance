@@ -1,0 +1,28 @@
+<!-- Copyright 2026 Christopher O'Connell -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Specs from a targeted coverage hunt
+
+28 cases selected here, none in deep-cuts.
+
+**What it is.** Small specs written to reach tla2sany branch outcomes that no other case in the corpus reached under logical coverage v1 on v1.8.0. Each case reaches at least one outcome that no other case reaches; together they add 44 handwritten `tla2sany` units. Seven of them make stock SANY abort: four with an `INTERNAL_ERROR`, one with an `ArrayIndexOutOfBoundsException`, one with a `NullPointerException` and one with an `IllegalArgumentException`. 389 handwritten units are still missed: 328 believed unreachable, 61 needing another API.
+
+**Where it came from.** A targeted hunt on 2026-12-05 against the 419 handwritten `tla2sany` units that v1.8.0 missed (21 cases), and a second hunt on 2026-12-06 against the 389 that were still missed after it (2 cases: `E-8f3d3fab9676` and `E-6098155ded5f`). The other 5 cases are generated from a recipe when a runner materializes them (`setup.generate`, described below); they came out of the second hunt and a third round on 2026-12-06 and 2026-12-07. A unit counted as covered only when the logical-coverage probe (`tools/harness/LogicalProbe` under the pinned JaCoCo agent, all seven settings) hit it. Selection follows the rule in `docs/coverage.md` ("Why each case is here"): for each newly covered unit the smallest case by bytes, then drop cases whose units other kept cases also reach, largest first. Each row's `source.target` lists the units it was kept for, and `why.keeps` lists them with their source lines.
+
+**What it expects.** Nothing beyond SANY's recorded output. Every row's `expected` is what plain stock SANY printed, recorded from the reference build; it says what SANY does and not whether that is right. See the top-level `README.md`.
+
+**How to regenerate.** The bytes are here. Rerunning the hunt needs a model and gives different cases.
+
+**Recorded output.** 8 accept, 20 reject (3 of them crashes).
+
+**A case that needs a file time.** `E-0952bdc3a374` is an empty module whose file must have a modification time before 1970. Then `File.lastModified()` is negative, `ParseUnit.parseFile` returns before parsing (its "already parsed since last modified" check compares against a parse stamp that starts at 0), and SANY fails with a `NullPointerException` because the module has no parse tree. With an ordinary file time the same bytes are accepted. A git checkout cannot hold a file time, so the row declares it in `setup.mtime` and the runners set it on their private copy before SANY runs (see `docs/reference.md`, "What a manifest row holds"). The row reaches `ParseUnit.parseFile` #7 arm 0 and `ParseUnit.getParseTree` #2 arm 1, which nothing else reaches.
+
+**Two generated cases: integer overflow.** `E-552036d75b98` (`ColumnWrap.tla`) is `VARIABLE a VARIABLE`, then 268,435,454 tab bytes, then `b`: the tab stops push `b`'s column past 2^31, so it wraps to -2147483647 and `SyntaxTreeNode.updateLocation` sees children out of order (3 units; SANY accepts it). `E-8894c498dab9` (`LineWrap.tla`) does the same to the line number with 2,147,483,646 line feeds (1 unit); stock SANY then fails with `IllegalArgumentException: Illegal Capacity: -2147483646`, which is also why five of the seven probe settings return an error. The files are 268 MB and 2 GiB, too large to commit, so each row declares its file in `setup.generate` (a header, one byte repeated, a trailer, with the size and SHA-256) and the runners write it into their private copy before SANY runs (see `docs/reference.md`, "What a manifest row holds"). They cannot be smaller: a tab adds at most 8 columns and a line terminator exactly one line. Both give identical oracles and identical coverage when recorded twice; the line case takes about 2-4 minutes under the coverage probe, which is why `rubric/coverage.conf` allows 900 s per JVM.
+
+**Two more generated cases: the column wraps to 0.** `E-453716aa2a18` (`ColumnZeroSpan.tla`) and `E-0e497e0f365c` (`ColumnZeroPoint.tla`) put 536,870,911 tab bytes and 7 spaces before a chain of the non-associative `/=` or `=`. The column wraps past 2^31 and round to -1, so the first operator starts at column 0, and SANY's "Precedence conflict" message reports a location at column 0, which is formatted by `Location.toString`: #28 arm 1 (column 0 to 1) and #31 arm 1 (column 0 to 0). Each file is 512 MiB, and each records identically twice. Their ids follow the rule below, using the listing of the generated file.
+
+**The line and the column both wrap to 0.** `E-26c9913bb135` (`LineColumnZero.tla`, 5.4 GB) adds 4,294,967,293 line feeds, so the line counter wraps to 0, then puts `b \oplus` and `c` each after 536,870,911 tabs and 7 spaces, so both start at column 0, on lines 0 and 1. `\oplus` is undefined, and SANY's "Couldn't resolve infix operator symbol" message spans line 0, column 0 to line 1, column 0: `Location.toString` #34 arm 1. It cannot be smaller: the line needs 2^32 terminators and each column-0 line needs 2^29 - 1 tabs. It records identically twice (about 100 s per recording) and takes about 6 minutes under the coverage probe, well inside the 900 s limit; the runners' scratch disk holds it.
+
+**Ids.** `E-` and the first 12 hex digits of the SHA-256 of the `sha256sum` listing of the case's files, sorted by path (`<sha256>  <path>` lines). The root of one case sits in a subdirectory (`m/--unknown--.tla`): the plain command would read a root argument that starts with `-` as an option.
+
+Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules; `LICENSE.md`.

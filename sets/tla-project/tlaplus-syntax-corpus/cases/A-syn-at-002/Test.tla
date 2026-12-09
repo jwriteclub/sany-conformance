@@ -1,0 +1,5 @@
+
+---- MODULE Test ----
+CONSTANT @(_)
+====
+

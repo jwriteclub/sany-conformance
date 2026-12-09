@@ -1,0 +1,14 @@
+{"exit_error_codes":0,"first_position":null,"id":"S-accept","status":"ok","verdict":"accept"}
+{"exit_error_codes":4,"first_position":"Root:3:7","id":"S-class","status":"ok","verdict":"reject"}
+{"exit_error_codes":0,"first_position":null,"id":"S-crash","status":"ok","verdict":"accept"}
+{"exit_error_codes":0,"first_position":null,"id":"S-garbage","status":"ok","verdict":"accept"}
+{"exit_error_codes":0,"first_position":null,"id":"S-generated","status":"ok","verdict":"accept"}
+{"exit_error_codes":0,"first_position":null,"id":"S-lib","status":"ok","verdict":"accept"}
+{"exit_error_codes":0,"first_position":null,"id":"S-mtime","status":"ok","verdict":"accept"}
+{"exit_error_codes":255,"first_position":"Root:1:1","id":"S-path","status":"ok","verdict":"reject"}
+{"exit_error_codes":4,"first_position":"Root:3:7","id":"S-position","status":"ok","verdict":"reject"}
+{"exit_error_codes":4,"first_position":"Root:3:7","id":"S-reject","status":"ok","verdict":"reject"}
+{"exit_error_codes":0,"first_position":null,"id":"S-sany-accepts","status":"ok","verdict":"accept"}
+{"exit_error_codes":255,"first_position":null,"id":"S-sany-crash","status":"crash","verdict":"reject"}
+{"exit_error_codes":255,"first_position":"Root:2:1","id":"S-sany-rejects","status":"ok","verdict":"reject"}
+{"exit_error_codes":0,"first_position":null,"id":"S-timeout","status":"ok","verdict":"accept"}

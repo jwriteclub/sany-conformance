@@ -1,0 +1,33 @@
+{
+ "adapter_sha256": "7091cd96758916d96117fa7cf807dc183a702384a28c9a1ebbc437dac31a8493",
+ "branch": "master",
+ "cases_run": 9544,
+ "commit": "b008049d0584f9b48a90eafdf9b2216cf9664f51",
+ "commit_date": "2026-12-09T07:40:49-06:00",
+ "corpus_commit": "1f5761f79c640b06cd4a0eef344be72a4420a4d5",
+ "corpus_sha256": "2a42da8a6a6829b82d14ce64644e9a6016172d82dd5ad83524a5a72322e95de9",
+ "impl_sha256": "30465fb0aeff7d78e6dfb269b08c30259d2545cb2487f0a32d9c2f162c810a25",
+ "implementation": "warpspec",
+ "limits": {
+  "memory_bytes": 4294967296,
+  "timeout_s": 300
+ },
+ "not_run": [
+  "E-0e497e0f365c",
+  "E-26c9913bb135",
+  "E-453716aa2a18",
+  "E-552036d75b98",
+  "E-8894c498dab9"
+ ],
+ "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+ "repo": "https://github.com/praveenperera/warpspec",
+ "toolchain": {
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "go": "go version go1.26.10 linux/amd64",
+  "lock_sha256": "d5b8c398fcb83add68837ec58d7574febe15f065966e4a7ec438dc97a399021e",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ },
+ "verify_sha256": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
+ "version": "warpspec 0.3.1"
+}

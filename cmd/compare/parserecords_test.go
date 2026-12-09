@@ -29,26 +29,50 @@ const (
 	atBangExc   = `Was expecting "= or ," Encountered "<EOF>" at line 2, column 19 and token "@" Residual stack trace follows: Except Spec starting at line 2, column 16. Some [] Form starting at line 2, column 6. ExtendableExpr starting at line 2, column 6. Expression starting at line 2, column 6. Definition starting at line 2, column 1.`
 )
 
+// atBangStdout is SANY's output for model-one-shot E-ed3076cde6ee (`r == [f EXCEPT !.@`) as
+// tlaplus dc6a944 recorded it, verbatim from the manifest before the v1.8.0 oracle
+// (61d1ed77): an "@ used in !.@" record and then a ParseException record.
+const atBangStdout = "\n****** SANY2 Version 2.2 created 08 July 2020\n\nParsing file $CASE/Target.tla\n" +
+	"@ used in !.@\n***Parse Error***\nWas expecting \"= or ,\"\n" +
+	"Encountered \"<EOF>\" at line 2, column 19 and token \"@\" \n\nResidual stack trace follows:\n" +
+	"Except Spec starting at line 2, column 16.\nSome [] Form starting at line 2, column 6.\n" +
+	"ExtendableExpr starting at line 2, column 6.\nExpression starting at line 2, column 6.\n" +
+	"Definition starting at line 2, column 1.\n\n\nFatal errors while parsing TLA+ spec in file Target.tla\n\n" +
+	"In module Target\n\nCould not parse module Target from file Target.tla\n*** Errors: 1\n\n" +
+	"In module Target\n\nCould not parse module Target from file Target.tla\n\n\n\n"
+
 func parseNorm(d ...Diag) Norm { return Norm{Class: ClassParse, Diags: d} }
 
-// The two corpus cases whose SANY output holds two parser records
-// (TLAplusParser.java:113-116): each record is its own error.
+// SANY outputs that hold two parser records (TLAplusParser.java:113-116): each record is
+// its own error.
+//
+// D-71c3f9889b63 is read from the corpus. It is the only case in expected/oracle.jsonl whose
+// v1.8.0 output still splits into two records (a fairness record, then a ParseException).
+// E-ed3076cde6ee used to be the second corpus case, for the "@ used in !.@" kind, but v1.8.0
+// SANY gives it a single record ("The @ symbol has special syntactic meaning ..." at
+// Target:2:18), and no case in the corpus prints "@ used in !.@" any more. So that kind is
+// tested with dc6a944's recorded output, kept above as atBangStdout.
 func TestParseRecordsCorpus(t *testing.T) {
 	for _, tc := range []struct {
 		set, id string
+		stdout  string // SANY's output; empty means the case's recorded output in the corpus
 		want    []Diag
-		// prudence's two records as the 306282b public run recorded them
+		// prudence's two records from cmd/compare run against public prudence c62d4a4 on
+		// 2026-12-08, the same as the 306282b public run recorded
 		pru []Diag
 	}{
-		{"fuzz-jazzer", "D-71c3f9889b63",
+		{"fuzz-jazzer", "D-71c3f9889b63", "",
 			[]Diag{{Line: 2, Col: 8, Msg: "Error in fairness expression at 2: 8"}, {Line: 2, Col: 30, Msg: fairnessExc}},
 			[]Diag{{Line: 2, Col: 8, Msg: "Error in fairness expression at 2: 8"}, {Line: 2, Col: 30, Msg: fairnessExc}}},
-		{"model-one-shot", "E-ed3076cde6ee",
+		{"model-one-shot", "E-ed3076cde6ee", atBangStdout,
 			[]Diag{{Line: 0, Col: 0, Msg: "@ used in !.@"}, {Line: 2, Col: 19, Msg: atBangExc}},
 			[]Diag{{Line: 2, Col: 18, Msg: "@ used in !.@"}, {Line: 2, Col: 19, Msg: atBangExc}}},
 	} {
-		c := recordedCase(t, tc.set, tc.id)
-		got := NormalizeSany(c.Stdout)
+		stdout := tc.stdout
+		if stdout == "" {
+			stdout = recordedCase(t, tc.set, tc.id).Stdout
+		}
+		got := NormalizeSany(stdout)
 		if got.Class != ClassParse || !reflect.DeepEqual(got.Diags, tc.want) {
 			t.Errorf("%s: NormalizeSany = %+v, want %+v", tc.id, got, tc.want)
 		}

@@ -1,0 +1,43 @@
+// Copyright 2026 Christopher O'Connell
+// SPDX-License-Identifier: Apache-2.0
+
+// A small grammar whose token manager has what the real one has: two lexical states,
+// literals that share prefixes, a regular-expression token that contains literals,
+// a non-ASCII class, MORE and SKIP with actions, and SwitchTo from an action.
+
+options {
+  LOOKAHEAD = 1;
+  JAVA_UNICODE_ESCAPE = false;
+  UNICODE_INPUT = true;
+  STATIC = false;
+}
+
+PARSER_BEGIN(Mini)
+package mini;
+public class Mini {}
+PARSER_END(Mini)
+
+TOKEN_MGR_DECLS : { static int depth = 0; }
+
+SKIP : { " " | "\n" }
+
+MORE : { "(*" { depth = 1; } : COMMENT }
+
+<COMMENT> SKIP : { "*)" { depth--; if (depth == 0) SwitchTo( DEFAULT ); } }
+
+<COMMENT> MORE : { "(*" { depth++; } | < ~[] > }
+
+TOKEN : {
+  < IF: "IF" >
+| < IN: "IN" >
+| < INSTANCE: "INSTANCE" >
+| < ARROW: "->" >
+| < MINUS: "-" >
+| < SEPARATOR: "----" ( "-" )* >
+| < THEOREM: "THEOREM" | "LEMMA" >
+| < NUMBER: ( ["0"-"9"] )+ >
+| < IDENTIFIER: ( ["a"-"z", "A"-"Z", "_", "α"-"ω"] )+ >
+| < IMPLIES: "=>" | "⇒" >
+}
+
+void Start() : {} { ( <IF> | <IDENTIFIER> )* <EOF> }

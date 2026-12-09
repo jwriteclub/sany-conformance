@@ -1,0 +1,3 @@
+\* selftest-lib
+---- MODULE Lib ----
+====

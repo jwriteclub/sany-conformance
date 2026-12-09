@@ -1,0 +1,33 @@
+{
+ "adapter_sha256": "411dd2c292afd76f58ad2f37c53df51fab57a55868f0d7eec59693f1240abcca",
+ "branch": "main",
+ "cases_run": 9544,
+ "commit": "e0c07f5bb89bc491bf9ccf8e14961b0eb64d5973",
+ "commit_date": "2026-12-09T07:45:51-07:00",
+ "corpus_commit": "0f4941369cd0995035a6fb1c5cd4bd1078e8783f",
+ "corpus_sha256": "1c9e85b717ad92dc5b355ace66ead3527fbc0f5cc9d98f85c81dfe37e1b791b5",
+ "impl_sha256": "30465fb0aeff7d78e6dfb269b08c30259d2545cb2487f0a32d9c2f162c810a25",
+ "implementation": "prudence",
+ "limits": {
+  "memory_bytes": 6442450944,
+  "timeout_s": 300
+ },
+ "not_run": [
+  "E-0e497e0f365c",
+  "E-26c9913bb135",
+  "E-453716aa2a18",
+  "E-552036d75b98",
+  "E-8894c498dab9"
+ ],
+ "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+ "repo": "https://github.com/jwriteclub/prudence",
+ "toolchain": {
+  "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+  "cc": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+  "go": "go version go1.26.10 linux/amd64",
+  "lock_sha256": "d5b8c398fcb83add68837ec58d7574febe15f065966e4a7ec438dc97a399021e",
+  "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
+ },
+ "verify_sha256": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
+ "version": "prudence e0c07f5bb89b (library), driver cmd/compare -rows, go1.26.10"
+}

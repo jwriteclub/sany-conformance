@@ -5,6 +5,8 @@
 
 What the tools read. None of it is needed to run `scripts/verify`.
 
+`casemap-index.gob.gz` and `why.jsonl` are the coverage index of the original measurement at `dc6a944`, as [docs/reference.md](../docs/reference.md#the-sets) says. They hold the 9,453 cases of that corpus, so they have nothing on the 96 cases added since: the 28 of `model-hunt` and the 68 the tlaplus sets gained when they moved to v1.8.0. `casemap case` finds nothing for those ids, and the 18 cases whose bytes changed in that move are there with their old bytes.
+
 | file | what | made by |
 |---|---|---|
 | `casemap-index.gob.gz` | every case's probes, and what each probe covers: branch outcomes, lines, methods, grammar elements, token kinds. `cmd/casemap` queries it | per-case JaCoCo 0.8.15 runs under a wrapper over SANY's public API, plus XMLExporter on accepted specs. See [docs/coverage.md, "Limits"](../docs/coverage.md#limits): these runs are not in this repository |

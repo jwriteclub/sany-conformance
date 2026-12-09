@@ -1,0 +1,6 @@
+fx/Lib	classify	(I)I	1	0,1
+fx/Lib	classify	(I)I	5	0,1,2,3
+fx/Lib	classify	(I)I	13	0,1
+fx/Lib	classify	(I)I	18	0,1
+fx/Lib	dump	(I)V	3	0,1
+fx/Lib	unused	(I)I	1	0,1

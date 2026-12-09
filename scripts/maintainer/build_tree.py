@@ -30,9 +30,9 @@ REGEN_UP = "`scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, w
 CATS = {
     "tla-project": "From the TLA+ project",
     "other-projects": "From other projects",
-    "ours-mechanical": "Ours, generated mechanically",
-    "ours-model": "Ours, model-guided",
-    "ours-inspection": "Ours, by inspection",
+    "ours-mechanical": "Mine, generated mechanically",
+    "ours-model": "Mine, model-guided",
+    "ours-inspection": "Mine, by inspection",
 }
 
 # What each set is, where it came from, what it carries, how to regenerate it.
@@ -399,11 +399,7 @@ def main():
     for g, (cat, title, up, what, where, expects, regen) in SETS.items():
         write_set_readme(repo, g, cat, title, up, what, where, expects, regen, counts[g], lic_counts, manifests)
     with open(os.path.join(repo, "deep-cuts", "README.md"), "w") as f:
-        f.write(HEADMD + "\n# Deep cuts\n\nCases of ours that the selection rule did not keep: each reaches nothing the selected and upstream cases do not, or only what a smaller case also reaches. They are kept, by source, as extra data for testing implementations, with the same manifest format as `sets/`. `docs/coverage.md` (\"Why each case is here\") says how they were chosen, and each row's `purpose` and `why` say why this one is here. `scripts/verify` runs them unless `--sets` says otherwise.\n")
-    summary = {g: dict(counts[g]) for g in SETS}
-    with open(repo + "/data/counts.json", "w") as f:
-        json.dump({"copyright": "Copyright 2026 Christopher O'Connell", "spdx": "Apache-2.0", "per_set": summary, "apache_change_notices": apache_changed}, f, indent=1, sort_keys=True)
-        f.write("\n")
+        f.write(HEADMD + "\n# Deep cuts\n\nCases of mine that the selection rule did not keep: each reaches nothing the selected and upstream cases do not, or only what a smaller case also reaches. They are kept, by source, as extra data for testing implementations, with the same manifest format as `sets/`. `docs/coverage.md` (\"Why each case is here\") says how they were chosen, and each row's `purpose` and `why` say why this one is here. `scripts/verify` runs them unless `--sets` says otherwise.\n")
     tot = collections.Counter()
     for g in SETS:
         tot.update(counts[g])
@@ -414,7 +410,7 @@ def main():
 def seed_note(repo):
     """What the Jazzer runs were fed, from the measurement in data/fuzz-seed-sources.json."""
     m = json.load(open(repo + "/data/fuzz-seed-sources.json"))
-    names = {"LICENSE": "our own model specs"}
+    names = {"LICENSE": "my own model specs"}
     per = collections.OrderedDict()
     for file, spdx, kind, n in m["seed_table"]:
         e = per.setdefault((file, spdx), {"file from": 0, "mutant of": 0, "model spec": 0})
@@ -426,7 +422,7 @@ def seed_note(repo):
         else:
             text += "| `%s` | %s | %d | %d | `../../../licences/%s` |\n" % (file.rsplit("/", 1)[0], spdx, e["file from"], e["mutant of"], file)
     o = m["other_inputs"]
-    text += "\n**Also fed to it:** the dictionary `../../../data/fuzz-dictionary.txt`, generated from `tla+.jj` in tlaplus/tlaplus (MIT); %d earlier kept outputs (%d of this set, %d model specs, %d inspection); %d model replies that got near a target; and up to %d of its own earlier units. `CommunityModules` (MIT) and tlapm's `library` (BSD-2-Clause) were on the library path, and `../../../libs/` holds them with their licences.\n\n**Nothing else.** No seed comes from tlx's `corpus/external`, and none of those %d files mentions PaxosStore. Model specs are ours, written from prompts that carried corpus text.\n" % (o["kept-seeds"]["files"], m["kept_seeds_by_set"].get("fuzz-jazzer", 0), m["kept_seeds_by_set"].get("model-one-shot", 0), m["kept_seeds_by_set"].get("inspection", 0), o["model-near"]["files"], o["retained"]["files"], sum(v["files"] for v in o.values()))
+    text += "\n**Also fed to it:** the dictionary `../../../data/fuzz-dictionary.txt`, generated from `tla+.jj` in tlaplus/tlaplus (MIT); %d earlier kept outputs (%d of this set, %d model specs, %d inspection); %d model replies that got near a target; and up to %d of its own earlier units. `CommunityModules` (MIT) and tlapm's `library` (BSD-2-Clause) were on the library path, and `../../../libs/` holds them with their licences.\n\n**Nothing else.** No seed comes from tlx's `corpus/external`, and none of those %d files mentions PaxosStore. Model specs are mine, written from prompts that carried corpus text.\n" % (o["kept-seeds"]["files"], m["kept_seeds_by_set"].get("fuzz-jazzer", 0), m["kept_seeds_by_set"].get("model-one-shot", 0), m["kept_seeds_by_set"].get("inspection", 0), o["model-near"]["files"], o["retained"]["files"], sum(v["files"] for v in o.values()))
     return text
 
 

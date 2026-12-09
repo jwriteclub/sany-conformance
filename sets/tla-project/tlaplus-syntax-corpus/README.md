@@ -3,7 +3,7 @@
 
 # Unified syntax corpus
 
-355 cases, kept whole: this set's reason for being here is that it is upstream's.
+398 cases, kept whole: this set's reason for being here is that it is upstream's.
 
 **What it is.** The syntax corpus SANY's own tests run, including the Unicode files. One snippet per case.
 
@@ -13,6 +13,6 @@
 
 **How to regenerate.** `scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, which rewrites these cases byte for byte.
 
-**Recorded output.** 139 accept, 216 reject.
+**Recorded output.** 141 accept, 257 reject.
 
 Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules, with library modules as links into `libs/`; `LICENSE.md`.

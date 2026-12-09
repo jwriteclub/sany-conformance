@@ -391,7 +391,7 @@ func (a *Analysis) writePort(b *strings.Builder, rep *SoundnessReport) error {
 	b.WriteString("## The `port` scope\n\n")
 	fmt.Fprintf(b, "**What a port has to match, under RTA: handwritten %s by specs and %s by the union; generated, with the ternary as constant, %s and %s.** Raw scopes stay in the table above. Coverage here means the code ran. It does not mean any output was checked.\n\n",
 		rate(view.Hand.Specs, view.Hand.Branches), rate(view.Hand.Union, view.Hand.Branches), rate(view.Gen.Specs, view.Gen.Branches), rate(view.Gen.Union, view.Gen.Branches))
-	b.WriteString("`port` is `tla2sany.SANY.main` with three things taken out, each a named line in `scopes.conf` that Chris can veto:\n\n")
+	b.WriteString("`port` is `tla2sany.SANY.main` with three things taken out, each a named line in `scopes.conf`; deleting the line puts it back in scope:\n\n")
 	b.WriteString("- `explorer`, a line cut: the `-d` block that creates an `Explorer`.\n- XMLExporter: not an entry; nothing in the command line reaches it.\n- `symboltable-tostring`, a method cut, below.\n\nThe ternary is a reporting view on top, and the map and the soundness check do not use it.\n\n")
 
 	b.WriteString("| code | view | outcomes | specs | union |\n|---|---|---:|---:|---:|\n")

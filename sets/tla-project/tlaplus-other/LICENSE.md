@@ -7,6 +7,6 @@ A reading of the files at the pinned commits. It is not legal advice; `LICENCES.
 
 | licence | file | cases, here and in deep-cuts |
 |---|---|---:|
-| MIT | `../../../licences/tlaplus/LICENSE` | 291 |
+| MIT | `../../../licences/tlaplus/LICENSE` | 292 |
 | MIT | `../../../licences/tlaplus/general/performance/Bookkeeper/LICENSE` | 3 |
 | MIT | `../../../licences/tlaplus/general/performance/PaxosMadeSimple/LICENSE.md` | 2 |

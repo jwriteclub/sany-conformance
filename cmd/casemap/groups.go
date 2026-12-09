@@ -14,9 +14,9 @@ type Category struct {
 var Categories = []Category{
 	{"tla-project", "From the TLA+ project"},
 	{"other-projects", "From other projects"},
-	{"ours-mechanical", "Ours, generated mechanically"},
-	{"ours-model", "Ours, model-guided"},
-	{"ours-inspection", "Ours, by inspection"},
+	{"ours-mechanical", "Mine, generated mechanically"},
+	{"ours-model", "Mine, model-guided"},
+	{"ours-inspection", "Mine, by inspection"},
 }
 
 // Group is one set of cases: a directory under sets/ and one under deep-cuts/.

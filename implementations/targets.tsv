@@ -1,0 +1,11 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# The implementations scored against SANY (docs/implementations.md). scripts/impl poll checks
+# each branch every hour. Changed only by pull request.
+#
+# name	repository	branch
+prudence	https://github.com/jwriteclub/prudence	main
+manyan	https://github.com/soasme/manyan	main
+tlx	https://github.com/tlaplus-x/tlx	main
+warpspec	https://github.com/praveenperera/warpspec	master

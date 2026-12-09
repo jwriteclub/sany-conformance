@@ -1,0 +1,5 @@
+
+---- MODULE Test ----
+ASSUME @ == TRUE
+====
+

@@ -1,0 +1,3 @@
+\* selftest: garbage
+---- MODULE Root ----
+====

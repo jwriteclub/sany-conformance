@@ -1,0 +1,52 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Dispatch the oracle workflow for every TLA+ release or build listed in upstream/targets.tsv,
+# and the tip of master, that has no oracle under the current rubric and corpus
+# (scripts/poll). Runs on a schedule, when the inputs change on main, and by hand.
+name: poll
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  push:
+    branches: [main]
+    paths:
+      - upstream/targets.tsv
+      - upstream/latest
+      - rubric/**
+      - scripts/**
+      - "**/manifest.jsonl"
+      - .github/workflows/oracle.yml
+      - .github/workflows/coverage.yml
+      - cmd/staticreach/**
+      - tools/harness/**
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: poll
+  cancel-in-progress: false
+jobs:
+  poll:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: dispatch what is missing
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          POLL_NO_MASTER: ${{ vars.POLL_NO_MASTER }}
+          POLL_PUBLISH: ${{ vars.POLL_PUBLISH }}
+        run: scripts/poll
+      - name: keep the schedule alive
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # GitHub disables scheduled workflows in a public repository after 60 days without
+        # activity; enabling it again resets that.
+        run: >-
+          curl -fsS -X PUT -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json"
+          "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/poll.yml/enable"

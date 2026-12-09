@@ -1,0 +1,21 @@
+<!-- Copyright 2026 Christopher O'Connell -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# null-after-deref
+
+A null test of a local the method has already used is dead. `SANY.frontEndSemanticAnalysis` calls `moduleNode.setStandard(...)` and later tests `moduleNode != null`, with no store to `moduleNode` in between. If it were null, the call would already have thrown, so the null arm is dead. The adapter tracks whether each local is known not to be null, either because the method has already used it for a field access, an array access or a method call, or because it came from `new`, a string constant or `this` (`cmd/staticreach/intra.go` and `nullderef.go`).
+
+The JVM throws on a null receiver before the instruction completes, whatever the flags. A local can't be changed from outside the method, and fields are never trusted. Methods with a `finally` block or `jsr`/`ret` are skipped.
+
+On v1.8.0 it finds one dead arm in the logical scope, `SANY.frontEndSemanticAnalysis` ordinal 70 arm 1. It shares its gate with the other intraprocedural and whole-program adapters (see the [index](README.md#the-intraprocedural-gate-group)).
+
+<details>
+<summary>The exact rule, its precondition and its assumptions</summary>
+
+The rule is a null test of a reference the method has already dereferenced. `SANY.frontEndSemanticAnalysis` stores the result of `Generator.generate` in the local `moduleNode`, calls `moduleNode.setStandard(...)` on it, and later tests `moduleNode != null` with no store to the local in between. A call on a null receiver throws before it completes, so the local is non-null on every path that reaches the test, and the null arm is dead. The adapter runs the shared intraprocedural engine (`cmd/staticreach/intra.go`) over every method of `packages=` with its nullness facts only. A reference is non-null after a `getfield`, `putfield`, `arraylength`, array load or store, `monitorenter`, `monitorexit`, or `invokevirtual`, `invokeinterface` or `invokespecial` (not of `<init>`) that used it completed, and the local it was loaded from is narrowed until any store to the slot (never on a handler's edge, which starts from the state before the instruction). It is also non-null when it comes from `new`, an array allocation, an `ldc` of a String, Class, MethodType or MethodHandle (never a dynamic constant), `this`, a caught exception, a string concatenation or lambda (`invokedynamic` through `StringConcatFactory` or `LambdaMetafactory`), or `StringBuilder` and `StringBuffer` `append` and `toString`, which return `this` or a new String. `aconst_null` is null. Everything else, fields and return values included, may be either. Ints are not tracked. `ifnull`, `ifnonnull` and `if_acmpeq`/`if_acmpne` of a null against a non-null value are decided, and only as never jumping.
+
+Why I believe it: the JVM throws `NullPointerException` from each of those instructions on a null operand before it completes, whatever the flags. A local slot can't be changed by another method, another thread or reflection. A field is never trusted, since another thread or a call could change it between two reads. A method with a catch-any handler, or with `jsr`/`ret`, is left alone, and a conditional is decided on its in-frame at the fixed point. The rewrite turns each decided test into `pop` (or `pop2`) and two `nop`, in place, keeping every offset, `max_stack`, `max_locals`, the stack map and the debug tables. The units left out are the dead arms only, and the count checks them against the run, as for [lexer-dead-arms](lexer-dead-arms.md); a dead arm whose branch has no unit in the scope is neither checked nor excluded.
+
+On v1.8.0 it decides one test in `tla2sany` and calls one arm dead, a unit of the logical scope that was missed: `SANY.frontEndSemanticAnalysis` ordinal 70 arm 1. An earlier standalone prototype made exactly the same claim. A null test of a fresh allocation, or a retest of a null-checked local, matches nothing on that build. Its gate, `gate=intraproc-dead-arms`, is shared with the other five members of the group: [redundant-int-retest](redundant-int-retest.md), [assert-disabled](assert-disabled.md), [param-facts](param-facts.md), [return-facts](return-facts.md) and [field-facts](field-facts.md) (see the [index](README.md#the-intraprocedural-gate-group)).
+
+</details>

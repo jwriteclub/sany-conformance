@@ -1,0 +1,16 @@
+{"manifest": "scripts/impl selftest fixture"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "ad09fa3481df50995fd75275015e89b3e2a46463185e5cced1f964fefcd3ef6b"}], "id": "S-accept", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "1a81d513e965660e183298d34a23d785fd2e346ecdf9b9bf88f400d3a6343ba4"}], "id": "S-reject", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "a92e939f7a08e95af404b24e62ed122185fb1cd85795a3d2f617b384499eba9c"}], "id": "S-position", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "d1182ec9db4fb82e6a69a7d809a0e6af60d210270275ff50da46f965a599fac4"}], "id": "S-class", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "880626a8c4288f0bfccfe0e7c0a925be3d0e90cd523ba72278df1523d72a9ce9"}], "id": "S-sany-accepts", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "ad09fa3481df50995fd75275015e89b3e2a46463185e5cced1f964fefcd3ef6b"}], "id": "S-sany-rejects", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "f0e52652b805a8374f7dd0fe1de4aab2e8f0ecef6c35436791ad11853783ec50"}], "id": "S-crash", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "045dc1ab935b96446eaeae3183833883fe617295b490e8a801cda2f37b94911b"}], "id": "S-timeout", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "331625f5a93ad741e92d509f08eb04645e193e3c7db204c3b39aee8166187a1d"}], "id": "S-garbage", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "ad09fa3481df50995fd75275015e89b3e2a46463185e5cced1f964fefcd3ef6b"}], "id": "S-sany-crash", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "ad09fa3481df50995fd75275015e89b3e2a46463185e5cced1f964fefcd3ef6b"}], "id": "S-no-oracle", "root_file": "Root.tla"}
+{"files": [], "id": "S-generated", "root_file": "Root.tla", "setup": {"generate": {"Root.tla": {"bytes": 27, "parts": [{"text": "---- MODULE Root ----\n====\n"}], "sha256": "44c00997b1d4bdce55dbf68d3efcca3b9db0d0af45fa803d5cbed1c59c157a31"}}}}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "a7968c587c916f182ed6f9b042ebc14199df353eff28654aafc65d68631043dc"}], "id": "S-mtime", "root_file": "Root.tla", "setup": {"mtime": {"Root.tla": 1000000000}}}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "bec9e8f25fbfba971882e928f52a2ca3f81f35bd23319b43f27e2559219aaa13"}], "id": "S-lib", "root_file": "Root.tla"}
+{"files": [{"path": "Root.tla", "role": "root", "sha256": "53a42ecf9213d6f1d78192d0ec3810ab6c61c10cb5552ff016a9f07a807f1338"}], "id": "S-path", "root_file": "Root.tla"}

@@ -1,0 +1,61 @@
+#!/bin/sh
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Fetch and check the tools in rubric/toolchain.lock into .work/toolchain/<name>/, and print
+# shell assignments for their homes. Linux x86_64 only: that is where oracles are recorded.
+#
+#   eval "$(scripts/toolchain)"     sets JAVA_HOME, ANT_HOME, JACOCO_AGENT, JACOCO_ANT, JACOCO_CLI
+#
+# A .tar.gz is unpacked into the tool's home; a .jar is copied there as <name>.jar.
+#   scripts/toolchain --check       fail unless every tool is present and matches
+set -eu
+cd "$(dirname "$0")/.."
+lock=rubric/toolchain.lock
+dest=.work/toolchain
+mkdir -p "$dest/dl"
+
+fetch() { # url out
+  curl -fsSL --retry 3 -o "$2.part" "$1" && mv "$2.part" "$2"
+}
+digest() { # algorithm file
+  case "$1" in
+  sha256) sha256sum "$2" | cut -d' ' -f1 ;;
+  sha512) sha512sum "$2" | cut -d' ' -f1 ;;
+  *) echo "toolchain: unknown algorithm $1" >&2; exit 1 ;;
+  esac
+}
+
+grep -v '^#' "$lock" | while IFS="$(printf '\t')" read -r name alg want url; do
+  [ -n "$name" ] || continue
+  archive="$dest/dl/$(basename "$url" | sed 's/%2B/+/g')"
+  home="$dest/$name"
+  stamp="$home/.toolchain-$want"
+  if [ ! -f "$stamp" ]; then
+    [ "${1:-}" = "--check" ] && { echo "toolchain: $name missing" >&2; exit 1; }
+    [ -f "$archive" ] || fetch "$url" "$archive"
+    got=$(digest "$alg" "$archive")
+    if [ "$got" != "$want" ]; then
+      echo "toolchain: $name: $alg mismatch: got $got, want $want" >&2
+      rm -f "$archive"
+      exit 1
+    fi
+    rm -rf "$home" "$home.tmp"
+    mkdir -p "$home.tmp"
+    case "$url" in
+    *.jar) cp "$archive" "$home.tmp/$name.jar" ;;
+    *) tar -xzf "$archive" -C "$home.tmp" --strip-components=1 ;;
+    esac
+    mv "$home.tmp" "$home"
+    touch "$stamp"
+  fi
+done
+[ "${1:-}" = "--check" ] && exit 0
+root=$(pwd)
+echo "JAVA_HOME=$root/$dest/jdk; export JAVA_HOME"
+echo "ANT_HOME=$root/$dest/ant; export ANT_HOME"
+for j in jacoco-agent jacoco-ant jacoco-cli; do
+  v=$(echo "$j" | tr 'a-z-' 'A-Z_')
+  echo "$v=$root/$dest/$j/$j.jar; export $v"
+done
+echo "PATH=$root/$dest/jdk/bin:$root/$dest/ant/bin:\$PATH; export PATH"

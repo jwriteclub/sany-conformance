@@ -1,0 +1,154 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Build one implementation at one upstream commit, run it over the corpus and publish its
+# score against SANY's recorded output (docs/implementations.md). Dispatched by
+# implementations-poll.yml (scripts/impl poll) or by hand.
+#
+# Two jobs. run executes upstream code on the self-hosted microVM pool with a read-only
+# token, no secrets and no persisted credentials, and uploads its rows. publish never
+# executes upstream code: it checks every row, recomputes the score from the rows and main's
+# expected output, and pushes the results to main.
+name: implementations
+run-name: impl ${{ inputs.name }} ${{ inputs.commit }} key ${{ inputs.key }}
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: the implementation (a name in implementations/targets.tsv)
+        required: true
+      commit:
+        description: full upstream commit id
+        required: true
+      key:
+        description: scripts/impl poll's key for this commit and these inputs (for its bookkeeping)
+        required: false
+        default: manual
+permissions:
+  contents: read
+concurrency:
+  group: impl-${{ inputs.name }}
+  cancel-in-progress: false
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: kci003-fc
+    timeout-minutes: 140
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: inputs
+        name: check the inputs
+        env:
+          NAME: ${{ inputs.name }}
+          COMMIT: ${{ inputs.commit }}
+          KEY: ${{ inputs.key }}
+        shell: bash
+        # [[ =~ ]] anchors on the whole value (grep would pass a multi-line value if one line
+        # matched); the patterns are in variables so that bash does not reparse them.
+        run: |
+          re_name='^[a-z0-9_][a-z0-9_-]{0,63}$'
+          re_commit='^[0-9a-f]{40}$'
+          re_key='^([0-9a-f]{16}|manual)$'
+          [[ $NAME =~ $re_name ]] || { echo "bad name" >&2; exit 1; }
+          [[ $COMMIT =~ $re_commit ]] || { echo "bad commit" >&2; exit 1; }
+          [[ $KEY =~ $re_key ]] || { echo "bad key" >&2; exit 1; }
+          repo=$(awk -F '\t' -v n="$NAME" '!/^#/ && $1 == n { print $2 }' implementations/targets.tsv)
+          [ -n "$repo" ] || { echo "$NAME is not in implementations/targets.tsv" >&2; exit 1; }
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "go=$(awk -F '\t' '$1 == "go" && $2 == "version" { print $3 }' implementations/toolchain.lock)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ steps.inputs.outputs.go }}
+          cache: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Only the download: scripts/impl checks its sha256 and installs it on every run.
+          path: .work/impl-toolchain/dl
+          key: impl-toolchain-${{ hashFiles('implementations/toolchain.lock') }}
+      - name: toolchain
+        run: |
+          eval "$(scripts/impl toolchain)"
+          rustc -V
+          cargo -V
+          go version
+      - name: fetch the upstream commit
+        env:
+          REPO: ${{ steps.inputs.outputs.repo }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          git init -q .work/src
+          git -C .work/src fetch -q --depth 1 "$REPO" "$COMMIT"
+          git -C .work/src checkout -q --detach FETCH_HEAD
+          [ "$(git -C .work/src rev-parse HEAD)" = "$COMMIT" ]
+          git -C .work/src log -1 --format='%H %cI %s'
+      # No dependency cache: this job runs upstream code with the runner's cache
+      # token in reach, and extracted crates and modules are not re-verified on
+      # restore, so a saved cache could carry one run's build into another.
+      - name: build
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          eval "$(scripts/impl toolchain)"
+          scripts/impl build "$NAME" .work/src .work/build
+      - name: run
+        env:
+          NAME: ${{ inputs.name }}
+        run: scripts/impl run "$NAME" .work/build .work/out
+      - name: score
+        # For this job's summary only; publish scores the rows again itself.
+        env:
+          NAME: ${{ inputs.name }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          {
+            echo "### $NAME at ${COMMIT:0:12}"
+            echo
+            echo '```'
+            scripts/impl score .work/out/rows.jsonl .work/out
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: impl-${{ inputs.name }}-${{ inputs.commit }}
+          path: .work/out/
+          retention-days: 30
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: run
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: impl-${{ inputs.name }}-${{ inputs.commit }}
+          path: .work/artifact
+      - name: publish
+        env:
+          NAME: ${{ inputs.name }}
+          COMMIT: ${{ inputs.commit }}
+        # Only a push that lost the race on main (exit 75) is retried, on a fresh main. Anything
+        # else (an invalid row, the expected output moved on) is final.
+        run: |
+          for attempt in $(seq 1 20); do
+            git fetch -q --prune origin '+refs/heads/main:refs/remotes/origin/main'
+            git checkout -q -B main origin/main
+            rc=0; scripts/impl publish "$NAME" .work/artifact --commit "$COMMIT" --push || rc=$?
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            if [ "$rc" -ne 75 ]; then exit "$rc"; fi
+            sleep $((15 + RANDOM % 45))
+          done
+          exit 1

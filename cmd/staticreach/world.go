@@ -37,6 +37,8 @@ type World struct {
 	constants *constantFields
 	deadCache map[*Method]*deadInfo
 	shapes    map[*Method]map[int]*BranchShape
+	// wholeprog memoises the whole-program engine (wholeprog.go) by configuration.
+	wholeprog map[string]*wpShared
 }
 
 // NewWorld loads every class under dirs and indexes the JDK's jmods.

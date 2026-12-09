@@ -1,0 +1,2091 @@
+#!/usr/bin/env python3
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+"""Run other TLA+ front ends over the corpus and score them against SANY's recorded output.
+
+    scripts/impl poll [--dry-run]                  dispatch implementations.yml where a run is due
+    scripts/impl toolchain [--check]               fetch the pinned Rust; print shell exports
+    scripts/impl build <name> <checkout> <out>     implementations/<name>/build.sh, clean environment
+    scripts/impl run <name> <build> <out>          every case in a private copy of the corpus
+    scripts/impl score <rows.jsonl> <out>          summary.json and diff.tsv against expected/oracle.jsonl
+    scripts/impl publish <name> <artifact> [--push] [--commit C]
+                                                   validate, re-score, commit results and the page section
+    scripts/impl page <name> [--check]             regenerate the page section from results/implementations/
+    scripts/impl selftest                          run, score and publish a fixture adapter, offline
+
+docs/implementations.md describes the design: implementations/targets.tsv names each
+implementation, implementations/<name>/ holds its build.sh and adapter.py (and an optional
+extra-files naming other paths of this repository it builds from), and implementations.yml
+runs the untrusted build and run on a self-hosted runner and the trusted publish elsewhere.
+Rows, scores, meta.json and the page section carry no time, path or host: the same
+implementation commit, adapter, corpus and expected output give the same bytes.
+
+Exit status: 0 done, 1 refused or failed, 75 (publish --push) the push lost a race on main.
+"""
+import argparse
+import concurrent.futures
+import datetime
+import gzip
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import resource
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+sys.dont_write_bytecode = True  # loading scripts/verify and adapters leaves no __pycache__ behind
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+IMPL_DIR = "implementations"
+TARGETS = "implementations/targets.tsv"
+LIMITS = "implementations/limits.conf"
+TOOLCHAIN_LOCK = "implementations/toolchain.lock"
+WORKFLOW = "implementations.yml"
+POLL_WORKFLOW = "implementations-poll.yml"
+ORACLE = "expected/oracle.jsonl"
+INDEX = "IMPLEMENTATIONS.json"
+TOOLCHAIN_DIR = ".work/impl-toolchain"
+# Files besides the adapter that decide a run's result: a change to any of them re-runs
+# every implementation.
+KEY_FILES = ["scripts/impl", "scripts/verify", LIMITS, TOOLCHAIN_LOCK, ".github/workflows/" + WORKFLOW]
+# implementations/<name>/extra-files: other paths of this repository the adapter builds from,
+# which count as part of the adapter (adapter_files). Walking a directory skips these.
+EXTRA_FILES = "extra-files"
+# The corpus a run copies (copy_corpus) and reads its cases from: their git trees at HEAD are
+# the run's corpus identity (corpus_sha256 in meta.json and the poll key).
+CORPUS_DIRS = ("sets", "deep-cuts", "libs")
+SKIP_DIRS = frozenset(("__pycache__", ".git", ".work", "target", "node_modules"))
+SKIP_SUFFIXES = (".pyc", ".pyo")
+
+BEGIN = "<!-- BEGIN generated: scripts/impl page -->"
+END = "<!-- END generated: scripts/impl page -->"
+GIT_NAME = "sany-conformance implementations"
+GIT_EMAIL = "implementations@users.noreply.github.com"
+EX_TEMPFAIL = 75  # sysexits.h: the push lost a race; every other failure is final
+# At most one run per implementation in this window. A little under an hour, because the hourly
+# poll starts a few minutes late by a varying amount: with exactly 3600 s, a poll that starts
+# earlier past the hour than the last one would wait a second hour.
+RATE_WINDOW_S = 55 * 60
+
+RE_NAME = re.compile(r"^[a-z0-9_][a-z0-9_-]{0,63}\Z")
+RE_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
+RE_KEY = re.compile(r"^[0-9a-f]{16}\Z")
+RE_SHA256 = re.compile(r"^[0-9a-f]{64}\Z")
+# \Z, not $: $ also matches before a trailing newline. No whitespace or control characters.
+RE_POSITION = re.compile(r"^[^\s:\x00-\x1f\x7f]*:[0-9]+:[0-9]+\Z")
+RE_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})\Z")
+RE_RUN = re.compile(r"^impl (\S+) ([0-9a-f]{40}) key ([0-9a-f]{16})\Z")
+
+ROW_KEYS = ("id", "status", "verdict", "exit_error_codes", "first_position", "message")
+STATUSES = ("ok", "crash", "timeout", "no-answer")
+VERDICTS = ("accept", "reject")
+CLASSES = (0, 4, 255)
+MESSAGE_MAX = 500
+MAX_OUTPUT = 64 * 1024 * 1024  # bytes read back per stream
+
+KINDS = ("sany-accepts-impl-rejects", "sany-rejects-impl-accepts", "position", "class", "crash", "timeout", "no-answer")
+KIND_TEXT = {
+    "sany-accepts-impl-rejects": "SANY accepts, %s rejects",
+    "sany-rejects-impl-accepts": "SANY rejects, %s accepts",
+    "position": "both reject, first error at another position",
+    "class": "both reject at the same position, another error class",
+    "crash": "%s crashed",
+    "timeout": "%s ran out of time",
+    "no-answer": "%s gave no answer",
+}
+DIFF_HEADER = ("id", "kind", "sany_verdict", "sany_class", "sany_first_position", "impl_status", "impl_verdict",
+               "impl_class", "impl_first_position", "impl_message")
+
+ARTIFACT_FILES = {  # name -> (required, size cap in bytes)
+    "rows.jsonl": (True, 32 << 20),
+    "times.tsv": (True, 4 << 20),
+    "meta.json": (True, 1 << 20),
+    "summary.json": (False, 1 << 20),  # the run job's own score: shown in its summary, never published
+    "diff.tsv": (False, 32 << 20),
+}
+META_KEYS = ("implementation", "repo", "branch", "commit", "commit_date", "version", "adapter_sha256", "impl_sha256",
+             "verify_sha256", "corpus_commit", "corpus_sha256", "oracle_sha256", "toolchain", "limits", "cases_run", "not_run")
+LIMIT_META_KEYS = ("timeout_s", "memory_bytes")  # the limits meta.json records, which publish checks
+
+
+# ---------------------------------------------------------------------------------------
+# Small helpers
+
+
+def die(msg):
+    print("impl: " + msg, file=sys.stderr)
+    sys.exit(1)
+
+
+def oracle_path(root=ROOT):
+    """expected/oracle.jsonl, or die if it is absent: the oracle workflow publishes it, and a
+    new repository has none until its first run."""
+    p = os.path.join(root, ORACLE)
+    if not os.path.isfile(p):
+        die("no expected output yet: %s is absent until the oracle workflow publishes one" % ORACLE)
+    return p
+
+
+def dumps(obj):
+    """The compact canonical JSON of one row (the form expected/oracle.jsonl uses)."""
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def dumps_doc(obj):
+    return json.dumps(obj, sort_keys=True, indent=1, ensure_ascii=False) + "\n"
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def write_text(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def gzip_bytes(text):
+    """gzip with no name and mtime 0, so the same text gives the same bytes."""
+    buf = io.BytesIO()
+    with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0, filename="") as g:
+        g.write(text.encode("utf-8"))
+    return buf.getvalue()
+
+
+def pct(n, total):
+    """n/total as a percentage with two decimals, rounded half up in integer arithmetic (as
+    cmd/staticreach does for coverage.json)."""
+    if total == 0:
+        return "0.00"
+    v = (n * 20000 + total) // (2 * total)
+    return "%d.%02d" % (v // 100, v % 100)
+
+
+def git(*args, cwd=ROOT, check=True, env=None, input=None):
+    p = subprocess.run(["git"] + list(args), cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=False,
+                       env=env, input=input)
+    if check and p.returncode != 0:
+        die("git %s: %s" % (" ".join(args), p.stderr.decode(errors="replace").strip()))
+    return p.stdout.decode().strip()
+
+
+def load_script(name, modname):
+    loader = importlib.machinery.SourceFileLoader(modname, os.path.join(HERE, name))
+    spec = importlib.util.spec_from_loader(modname, loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+_verify = None
+
+
+def verify():
+    """scripts/verify as a module: its manifest loader and apply_setup."""
+    global _verify
+    if _verify is None:
+        _verify = load_script("verify", "sany_verify")
+    return _verify
+
+
+def check_name(name):
+    if not RE_NAME.match(name or ""):
+        die("bad implementation name %r" % name)
+    return name
+
+
+# ---------------------------------------------------------------------------------------
+# Configuration files
+
+
+def read_targets(root=ROOT):
+    """implementations/targets.tsv: name -> {name, repo, branch}, in file order."""
+    out = {}
+    with open(os.path.join(root, TARGETS), encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.rstrip("\n").split("\t")
+            if len(parts) != 3 or not RE_NAME.match(parts[0]) or not parts[1] or not parts[2]:
+                die("%s:%d: want name<TAB>repository<TAB>branch" % (TARGETS, n))
+            out[parts[0]] = {"name": parts[0], "repo": parts[1], "branch": parts[2]}
+    return out
+
+
+LIMIT_DEFAULTS = {"timeout_s": 300, "memory_bytes": 6 << 30, "jobs": 0, "build_timeout_s": 5400}
+
+
+def cpu_count():
+    """The CPUs this process may run on (its affinity mask), not every CPU of the host."""
+    try:
+        return len(os.sched_getaffinity(0)) or 1
+    except (AttributeError, OSError):
+        return os.cpu_count() or 1
+
+
+def read_limits(name, root=ROOT):
+    """implementations/limits.conf: "key value" lines, and "<name>.key value" to override one
+    key for one implementation. jobs 0 means every CPU this process may use."""
+    limits = dict(LIMIT_DEFAULTS)
+    path = os.path.join(root, LIMITS)
+    if not os.path.exists(path):
+        return limits
+    over = {}
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            parts = line.split()
+            if len(parts) != 2 or not parts[1].isdigit():
+                die("%s:%d: want <key> <whole number>" % (LIMITS, n))
+            key, value = parts[0], int(parts[1])
+            target = limits
+            if "." in key:
+                who, key = key.split(".", 1)
+                if who != name:
+                    continue
+                target = over
+            if key not in LIMIT_DEFAULTS:
+                die("%s:%d: unknown key %s" % (LIMITS, n, key))
+            target[key] = value
+    limits.update(over)
+    return limits
+
+
+def read_toolchain_lock(root=ROOT):
+    """implementations/toolchain.lock: name -> (kind, value, url). "rust sha256 <hash> <url>"
+    is the standalone tarball; "go version <v> -" is what setup-go installs."""
+    out = {}
+    with open(os.path.join(root, TOOLCHAIN_LOCK), encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            name, kind, value, url = line.rstrip("\n").split("\t")
+            out[name] = (kind, value, url)
+    return out
+
+
+def latest_label(root=ROOT):
+    with open(os.path.join(root, "upstream", "latest"), encoding="utf-8") as f:
+        lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    return lines[0] if len(lines) == 1 else None
+
+
+def oracle_info(root=ROOT):
+    """The expected output this checkout scores against: its sha256, upstream/latest's label
+    and the tlaplus commit in expected/meta.json."""
+    info = {"sha256": sha256_file(oracle_path(root)), "label": latest_label(root), "tlaplus_commit": None}
+    meta = os.path.join(root, "expected", "meta.json")
+    if os.path.exists(meta):
+        with open(meta, encoding="utf-8") as f:
+            info["tlaplus_commit"] = (json.load(f).get("jar") or {}).get("tlaplus_commit")
+    return info
+
+
+def corpus_identity(root=ROOT, warn=False):
+    """The SHA-256 that names the corpus a run reads: over the git tree id at HEAD of each of
+    CORPUS_DIRS (every case file, manifest and support module), or "absent". Cheap and exact,
+    and the same in any checkout of a commit with those trees, however shallow. Uncommitted
+    changes under them (tracked or not) add a line, so such a run never matches a clean
+    checkout; with warn, run says so."""
+    if git("rev-parse", "--is-inside-work-tree", cwd=root, check=False) != "true":
+        die("%s is not a git checkout; the corpus identity is its git trees" % root)
+    lines = []
+    for top in CORPUS_DIRS:
+        tree = git("rev-parse", "--verify", "-q", "HEAD:" + top, cwd=root, check=False)
+        lines.append("corpus %s %s\n" % (top, tree if RE_COMMIT.match(tree) else "absent"))
+    dirty = git("status", "--porcelain", "--untracked-files=all", "--", *CORPUS_DIRS, cwd=root)
+    if dirty:
+        if warn:
+            print("impl: warning: the corpus has uncommitted changes; publish will refuse this run", file=sys.stderr)
+        lines.append("dirty %s\n" % hashlib.sha256(dirty.encode()).hexdigest())
+    return hashlib.sha256("".join(lines).encode()).hexdigest()
+
+
+class ExtraFilesError(Exception):
+    """implementations/<name>/extra-files names a path it may not, or one that is not there."""
+
+
+def inside(path, top):
+    """Whether path is top or below it (both relative, or both absolute)."""
+    return path == top or path.startswith(top + "/")
+
+
+def forbidden_areas(name, root=ROOT):
+    """The repository paths name's adapter may not depend on: what publish writes (results/),
+    the oracle (expected/), git's own files, the run job's scratch tree with the untrusted
+    checkout and the downloaded artifact (.work/), and every other implementation's directory."""
+    impl_root = os.path.join(root, IMPL_DIR)
+    others = sorted("%s/%s" % (IMPL_DIR, d) for d in os.listdir(impl_root)
+                    if d != name and os.path.isdir(os.path.join(impl_root, d)))
+    return ["results", "expected", ".git", ".work"] + others
+
+
+def check_area(rel, forbidden, where, verb):
+    """An ExtraFilesError when the repository-relative rel is in or above a forbidden area."""
+    for top in forbidden:
+        if inside(rel, top) or inside(top, rel):
+            raise ExtraFilesError("%s: %s %s" % (where, verb, top))
+
+
+def check_link(path, root, forbidden):
+    """A symbolic link is followed only to a regular file inside the repository and outside
+    every forbidden area."""
+    rel = os.path.relpath(path, root)
+    real_root = os.path.realpath(root)
+    target = os.path.realpath(path)
+    if not inside(target, real_root):
+        raise ExtraFilesError("%s is a symbolic link out of the repository" % rel)
+    check_area(os.path.relpath(target, real_root), forbidden, rel, "is a symbolic link into or above")
+    if not os.path.isfile(target):
+        raise ExtraFilesError("%s is a symbolic link to something other than a regular file" % rel)
+
+
+def walk_files(base, root, forbidden):
+    """Every regular file at or under base, as sorted repository-relative paths, leaving out
+    SKIP_DIRS and SKIP_SUFFIXES. A symbolic link to a regular file inside the repository and
+    outside the forbidden areas counts as that file; any other link is an ExtraFilesError (a
+    linked directory is not followed)."""
+    if os.path.islink(base):
+        check_link(base, root, forbidden)
+        return [os.path.relpath(base, root)]
+    if not os.path.isdir(base):
+        return [os.path.relpath(base, root)]
+    out = []
+    for dirpath, dirs, files in os.walk(base):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for d in dirs:
+            if os.path.islink(os.path.join(dirpath, d)):
+                raise ExtraFilesError("%s is a symbolic link to a directory, which is not followed"
+                                      % os.path.relpath(os.path.join(dirpath, d), root))
+        for fn in sorted(files):
+            if fn.endswith(SKIP_SUFFIXES):
+                continue
+            p = os.path.join(dirpath, fn)
+            if os.path.islink(p):
+                check_link(p, root, forbidden)
+            elif not os.path.isfile(p):
+                raise ExtraFilesError("%s is not a regular file" % os.path.relpath(p, root))
+            out.append(os.path.relpath(p, root))
+    return sorted(out)
+
+
+def read_extra_files(name, root=ROOT):
+    """implementations/<name>/extra-files: the paths of this repository outside
+    implementations/<name>/ that the adapter builds from, one per line, # starting a comment.
+    Each must be a plain relative path (no '.', '..' or empty part) that exists, resolves
+    inside the repository, and is neither in nor above a forbidden_areas() path. Returns the
+    paths in file order; no file means none."""
+    rel_list = "%s/%s/%s" % (IMPL_DIR, name, EXTRA_FILES)
+    path = os.path.join(root, rel_list)
+    if not os.path.lexists(path):
+        return []
+    if os.path.islink(path) or not os.path.isfile(path):
+        raise ExtraFilesError("%s is not a regular file" % rel_list)
+    real_root = os.path.realpath(root)
+    forbidden = forbidden_areas(name, root)
+    out = []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            p = line.split("#", 1)[0].strip()
+            if not p:
+                continue
+            where = "%s:%d: %s" % (rel_list, n, p)
+            if len(p) > 1 and p.endswith("/"):
+                p = p[:-1]
+            parts = p.split("/")
+            if p.startswith("/") or "\\" in p or "" in parts or any(ord(c) < 0x20 or c == "\x7f" for c in p):
+                raise ExtraFilesError("%s: want a relative path with / between its parts" % where)
+            if "." in parts or ".." in parts:
+                raise ExtraFilesError("%s: '.' and '..' are not allowed" % where)
+            check_area(p, forbidden, where, "may not name or contain")
+            full = os.path.join(root, p)
+            if not os.path.lexists(full):
+                raise ExtraFilesError("%s: no such file or directory" % where)
+            real = os.path.realpath(full)
+            if not inside(real, real_root):
+                raise ExtraFilesError("%s: resolves outside the repository" % where)
+            check_area(os.path.relpath(real, real_root), forbidden, where, "resolves into or above")
+            if os.path.islink(full) and not os.path.isfile(real):
+                raise ExtraFilesError("%s: a symbolic link to a directory, which is not followed" % where)
+            if not (os.path.isfile(real) or os.path.isdir(real)):
+                raise ExtraFilesError("%s: neither a regular file nor a directory" % where)
+            out.append(p)
+    return out
+
+
+def adapter_files(name, root=ROOT):
+    """What a run of name depends on besides KEY_FILES, as sorted repository-relative paths:
+    every file of implementations/<name>/ and of each path its extra-files lists. Raises
+    ExtraFilesError when extra-files is invalid."""
+    base = os.path.join(root, IMPL_DIR, name)
+    if not os.path.isdir(base):
+        return []
+    forbidden = forbidden_areas(name, root)
+    out = set(walk_files(base, root, forbidden))
+    for p in read_extra_files(name, root):
+        out.update(walk_files(os.path.join(root, p), root, forbidden))
+    return sorted(out)
+
+
+def files_digest(rels, root=ROOT):
+    h = hashlib.sha256()
+    for rel in rels:
+        p = os.path.join(root, rel)
+        digest = sha256_file(p) if os.path.isfile(p) else "absent"
+        h.update(("%s %s\n" % (digest, rel)).encode())
+    return h.hexdigest()
+
+
+def adapter_digest(name, root=ROOT):
+    try:
+        files = adapter_files(name, root)
+    except ExtraFilesError as e:
+        die(str(e))
+    if not files:
+        die("%s/%s/ has no adapter" % (IMPL_DIR, name))
+    return files_digest(files, root)
+
+
+# ---------------------------------------------------------------------------------------
+# Rows
+
+
+def validate_row(row, ids=None):
+    """The problems with one row, as a list of strings (empty when the row is valid)."""
+    if not isinstance(row, dict):
+        return ["not a JSON object"]
+    errs = []
+    keys = set(row)
+    if keys != set(ROW_KEYS):
+        missing, extra = sorted(set(ROW_KEYS) - keys), sorted(keys - set(ROW_KEYS))
+        errs.append("keys: missing %s, unexpected %s" % (missing, extra))
+        return errs
+    rid, status, verdict, cls, pos, msg = (row[k] for k in ROW_KEYS)
+    if not isinstance(rid, str) or not rid:
+        errs.append("id is not a non-empty string")
+    elif ids is not None and rid not in ids:
+        errs.append("id %r is not a case of this corpus" % rid)
+    if status not in STATUSES:
+        errs.append("status %r is not one of %s" % (status, ", ".join(STATUSES)))
+    if verdict is not None and verdict not in VERDICTS:
+        errs.append("verdict %r is not accept, reject or null" % (verdict,))
+    if cls is not None and (not isinstance(cls, int) or isinstance(cls, bool) or cls not in CLASSES):
+        errs.append("exit_error_codes %r is not 0, 4, 255 or null" % (cls,))
+    if pos is not None and (not isinstance(pos, str) or not RE_POSITION.match(pos)):
+        errs.append("first_position %r is not module:line:col or null" % (pos,))
+    if msg is not None and (not isinstance(msg, str) or len(msg) > MESSAGE_MAX):
+        errs.append("message is not a string of at most %d characters or null" % MESSAGE_MAX)
+    if status == "ok":
+        if verdict is None:
+            errs.append("status ok needs a verdict")
+        elif verdict == "accept":
+            if pos is not None:
+                errs.append("an accept has no first_position")
+            if cls not in (None, 0):
+                errs.append("an accept has exit_error_codes 0 or null")
+        elif cls == 0:
+            errs.append("a reject cannot have exit_error_codes 0")
+    elif status in STATUSES and (verdict is not None or cls is not None or pos is not None):
+        errs.append("status %s needs verdict, exit_error_codes and first_position null" % status)
+    return errs
+
+
+def failed_row(case_id, status, message=None):
+    return {"id": case_id, "status": status, "verdict": None, "exit_error_codes": None, "first_position": None,
+            "message": message}
+
+
+def read_rows(path, ids=None):
+    """Rows from a rows.jsonl: id -> row. Dies on an invalid row or a repeated id."""
+    rows, bad = {}, []
+    with open(path, encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            try:
+                row = json.loads(line)
+            except ValueError as e:
+                bad.append("line %d: not JSON (%s)" % (n, e))
+                continue
+            errs = validate_row(row, ids)
+            if not errs and row["id"] in rows:
+                errs = ["id %s repeated" % row["id"]]
+            if errs:
+                bad.append("line %d: %s" % (n, "; ".join(errs)))
+            else:
+                rows[row["id"]] = row
+    if bad:
+        die("%s: %d invalid rows:\n  %s" % (path, len(bad), "\n  ".join(bad[:20])))
+    return rows
+
+
+# ---------------------------------------------------------------------------------------
+# Corpus
+
+
+def corpus_cases(root=ROOT):
+    """Every case in the manifests under sets/ and deep-cuts/ (scripts/verify's loader)."""
+    return verify().load_manifests(root, None)
+
+
+def generated_ids(cases):
+    return {c["id"] for c in cases if (c.get("setup") or {}).get("generate")}
+
+
+def read_oracle(root=ROOT):
+    out = {}
+    with open(oracle_path(root), encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            out[r["id"]] = r
+    return out
+
+
+# ---------------------------------------------------------------------------------------
+# score
+
+
+def score(rows, oracle, cases):
+    """Score rows (id -> row) against the oracle (id -> oracle row). Returns the summary and
+    the diff rows. Not scored: cases SANY did not answer cleanly (oracle status other than
+    ok), cases with no oracle row, and generated cases."""
+    gen = generated_ids(cases)
+    corpus = {c["id"] for c in cases}
+    excluded = {"generated": 0, "no_oracle_row": 0, "sany_crash": 0}
+    counts = {k: 0 for k in KINDS}
+    verdict_agree = logical_agree = scored = 0
+    diff = []
+    for cid in sorted(corpus):
+        if cid in gen:
+            excluded["generated"] += 1
+            continue
+        o = oracle.get(cid)
+        if o is None:
+            excluded["no_oracle_row"] += 1
+            continue
+        if o.get("status") != "ok":
+            excluded["sany_crash"] += 1
+            continue
+        scored += 1
+        r = rows.get(cid)
+        kind = None
+        if r is None or r["status"] == "no-answer":
+            kind = "no-answer"
+        elif r["status"] in ("crash", "timeout"):
+            kind = r["status"]
+        elif r["verdict"] != o["verdict"]:
+            kind = "sany-accepts-impl-rejects" if o["verdict"] == "accept" else "sany-rejects-impl-accepts"
+        else:
+            verdict_agree += 1
+            if o["verdict"] == "reject":
+                if r["first_position"] != o.get("first_position"):
+                    kind = "position"
+                elif r["exit_error_codes"] != o.get("exit_error_codes"):
+                    kind = "class"
+        if kind is None:
+            logical_agree += 1
+            continue
+        counts[kind] += 1
+        diff.append((cid, kind, o, r))
+    summary = {
+        "scored": scored,
+        "verdict": {"agree": verdict_agree, "pct": pct(verdict_agree, scored)},
+        "logical": {"agree": logical_agree, "pct": pct(logical_agree, scored)},
+        "disagreements": counts,
+        "excluded": excluded,
+    }
+    return summary, diff
+
+
+def tsv_field(v):
+    if v is None:
+        return "-"
+    s = str(v)
+    return s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "\\r")
+
+
+def diff_tsv(diff):
+    lines = ["\t".join(DIFF_HEADER)]
+    for cid, kind, o, r in diff:
+        r = r or {}
+        lines.append("\t".join(tsv_field(v) for v in (
+            cid, kind, o.get("verdict"), o.get("exit_error_codes"), o.get("first_position"),
+            r.get("status", "missing"), r.get("verdict"), r.get("exit_error_codes"), r.get("first_position"),
+            r.get("message"))))
+    return "\n".join(lines) + "\n"
+
+
+def score_files(rows_path, root=ROOT):
+    """summary.json and diff.tsv text for a rows.jsonl, against root's expected output."""
+    cases = corpus_cases(root)
+    rows = read_rows(rows_path, {c["id"] for c in cases})
+    oracle = read_oracle(root)
+    summary, diff = score(rows, oracle, cases)
+    summary["oracle_sha256"] = sha256_file(oracle_path(root))
+    return summary, diff_tsv(diff)
+
+
+def cmd_score(a):
+    summary, diff = score_files(a.rows)
+    os.makedirs(a.out, exist_ok=True)
+    write_text(os.path.join(a.out, "summary.json"), dumps_doc(summary))
+    write_text(os.path.join(a.out, "diff.tsv"), diff)
+    print("scored %d: verdict %d (%s%%), logical %d (%s%%)" % (
+        summary["scored"], summary["verdict"]["agree"], summary["verdict"]["pct"], summary["logical"]["agree"],
+        summary["logical"]["pct"]))
+    for k in KINDS:
+        print("  %-26s %d" % (k, summary["disagreements"][k]))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------
+# toolchain
+
+
+def toolchain_root():
+    return os.path.join(ROOT, TOOLCHAIN_DIR)
+
+
+def rust_home():
+    return os.path.join(toolchain_root(), "rust")
+
+
+RUST_COMPONENTS = ("rustc", "cargo", "rust-std-x86_64-unknown-linux-gnu")
+
+
+def install_rust(check_only):
+    """Fetch the standalone Rust tarball named in the lock, check its sha256 and install
+    rustc, cargo and the standard library with its install.sh (no rustup). A stamp naming the
+    hash marks a finished install; the download is kept in dl/ for the workflow's cache and
+    checked again on every install."""
+    lock = read_toolchain_lock()
+    if "rust" not in lock:
+        return None
+    kind, want, url = lock["rust"]
+    if kind != "sha256":
+        die("toolchain.lock: rust needs a sha256")
+    home = rust_home()
+    stamp = os.path.join(home, ".toolchain-" + want)
+    if os.path.exists(stamp):
+        return home
+    if check_only:
+        die("toolchain: rust is not installed")
+    dl = os.path.join(toolchain_root(), "dl")
+    os.makedirs(dl, exist_ok=True)
+    archive = os.path.join(dl, os.path.basename(url))
+    if not os.path.exists(archive) or sha256_file(archive) != want:
+        print("toolchain: fetching %s" % url, file=sys.stderr)
+        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive + ".part", url], check=True)
+        os.replace(archive + ".part", archive)
+    got = sha256_file(archive)
+    if got != want:
+        os.remove(archive)
+        die("toolchain: rust sha256 mismatch: got %s, want %s" % (got, want))
+    unpack = os.path.join(toolchain_root(), "unpack")
+    shutil.rmtree(unpack, ignore_errors=True)
+    shutil.rmtree(home, ignore_errors=True)
+    os.makedirs(unpack)
+    subprocess.run(["tar", "-xzf", archive, "-C", unpack, "--strip-components=1"], check=True)
+    with open(os.path.join(unpack, "components"), encoding="utf-8") as f:
+        have = [l.strip() for l in f if l.strip()]
+    missing = [c for c in RUST_COMPONENTS if c not in have]
+    if missing:
+        die("toolchain: the rust tarball has no %s" % ", ".join(missing))
+    subprocess.run(["sh", "install.sh", "--prefix=" + home, "--components=" + ",".join(RUST_COMPONENTS),
+                    "--disable-ldconfig"], cwd=unpack, check=True, stdout=sys.stderr)
+    shutil.rmtree(unpack, ignore_errors=True)
+    open(stamp, "w").close()
+    return home
+
+
+def cmd_toolchain(a):
+    home = install_rust(a.check)
+    if a.check:
+        return 0
+    if home:
+        print("PATH=%s/bin:$PATH; export PATH" % home)
+    print("unset RUSTUP_TOOLCHAIN")
+    return 0
+
+
+def tool_version(argv, env):
+    try:
+        p = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if p.returncode != 0:
+        return None
+    lines = p.stdout.decode(errors="replace").strip().splitlines()
+    return lines[0].strip() if lines else None
+
+
+def build_env(commit_time):
+    """The environment build.sh runs in: nothing of the caller's but HOME, the pinned Rust
+    (when installed), the directory of the caller's go (setup-go), and the system paths."""
+    path = []
+    if os.path.exists(os.path.join(rust_home(), "bin", "cargo")):
+        path.append(os.path.join(rust_home(), "bin"))
+    go = shutil.which("go")
+    if go:
+        path.append(os.path.dirname(os.path.realpath(go)))
+    path += ["/usr/local/bin", "/usr/bin", "/bin"]
+    home = os.environ.get("HOME") or tempfile.gettempdir()
+    env = {
+        "HOME": home,
+        "PATH": ":".join(path),
+        "LC_ALL": "C.UTF-8",
+        "TZ": "UTC",
+        "CARGO_HOME": os.environ.get("CARGO_HOME") or os.path.join(home, ".cargo"),
+        "CARGO_TERM_COLOR": "never",
+        "GOTOOLCHAIN": "local",
+        "GOFLAGS": "-trimpath",
+        "IMPL_JOBS": str(cpu_count()),
+    }
+    if commit_time is not None:
+        env["SOURCE_DATE_EPOCH"] = str(commit_time)
+    return env
+
+
+def cmd_build(a):
+    """Run build.sh; then record what was built in <out>/build.json and <out>/version.txt."""
+    name = check_name(a.name)
+    script = os.path.join(ROOT, IMPL_DIR, name, "build.sh")
+    if not os.path.isfile(script):
+        die("%s has no build.sh" % os.path.join(IMPL_DIR, name))
+    adapter_digest(name)  # a bad extra-files fails the build before it starts
+    checkout, out = os.path.abspath(a.checkout), os.path.abspath(a.out)
+    commit = git("rev-parse", "HEAD", cwd=checkout)
+    commit_date = git("log", "-1", "--format=%cI", cwd=checkout)
+    commit_time = int(git("log", "-1", "--format=%ct", cwd=checkout))
+    os.makedirs(out, exist_ok=True)
+    env = build_env(commit_time)
+    limits = read_limits(name)
+    print("build: %s at %s, PATH=%s" % (name, commit, env["PATH"]), file=sys.stderr)
+    p = subprocess.Popen(["bash", script, checkout, out], cwd=checkout, env=env, stdout=subprocess.PIPE,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+    versions = []
+
+    def kill():
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    timer = threading.Timer(limits["build_timeout_s"], kill)
+    timer.start()
+    try:
+        for raw in p.stdout:
+            line = raw.decode("utf-8", "replace").rstrip("\n")
+            print(line, file=sys.stderr, flush=True)
+            if line.startswith("version "):
+                versions.append(line[len("version "):].strip())
+        rc = p.wait()
+    finally:
+        timer.cancel()
+    if rc != 0:
+        die("build.sh exited %d" % rc)
+    if len(versions) != 1 or not versions[0] or len(versions[0]) > 200 or not printable_line(versions[0]):
+        die("build.sh must print exactly one line 'version <text>' (at most 200 printable characters); it printed %d"
+            % len(versions))
+    toolchain = {"lock_sha256": sha256_file(os.path.join(ROOT, TOOLCHAIN_LOCK))}
+    for tool, argv in (("rustc", ["rustc", "-V"]), ("cargo", ["cargo", "-V"]), ("go", ["go", "version"]),
+                       ("cc", ["cc", "--version"])):
+        toolchain[tool] = tool_version(argv, env)
+    info = {"implementation": name, "commit": commit, "commit_date": commit_date, "version": versions[0],
+            "toolchain": toolchain}
+    write_text(os.path.join(out, "version.txt"), versions[0] + "\n")
+    write_text(os.path.join(out, "build.json"), dumps_doc(info))
+    print("build: version %s" % versions[0])
+    return 0
+
+
+# ---------------------------------------------------------------------------------------
+# run
+
+
+def load_adapter(name, root=ROOT):
+    """implementations/<name>/adapter.py as a module, with two globals set before it runs:
+    verify (scripts/verify as a module, for first_position and friends) and ROOT."""
+    path = os.path.join(root, IMPL_DIR, name, "adapter.py")
+    if not os.path.isfile(path):
+        die("%s has no adapter.py" % os.path.join(IMPL_DIR, name))
+    modname = "impl_adapter_" + name.replace("-", "_")
+    loader = importlib.machinery.SourceFileLoader(modname, path)
+    spec = importlib.util.spec_from_loader(modname, loader)
+    mod = importlib.util.module_from_spec(spec)
+    mod.verify = verify()
+    mod.ROOT = root
+    loader.exec_module(mod)
+    has_argv = callable(getattr(mod, "argv", None)) and callable(getattr(mod, "parse", None))
+    has_batch = callable(getattr(mod, "batch", None))
+    if has_argv == has_batch:
+        die("adapter.py must define either argv() and parse(), or batch()")
+    return mod
+
+
+def copy_corpus(dst):
+    """CORPUS_DIRS (sets/, deep-cuts/ and libs/) into dst with cp -a, so relative symlinks into libs/ keep
+    pointing at the private copy."""
+    os.makedirs(dst)
+    for top in CORPUS_DIRS:
+        src = os.path.join(ROOT, top)
+        if os.path.isdir(src):
+            subprocess.run(["cp", "-a", src, os.path.join(dst, top)], check=True)
+
+
+class Runner:
+    """Runs one case's command with a time limit, an address-space limit and a clean
+    environment, killing the whole process group on timeout."""
+
+    def __init__(self, limits, scratch, mapping):
+        self.timeout = limits["timeout_s"]
+        self.memory = limits["memory_bytes"]
+        self.scratch = scratch
+        self.mapping = mapping
+        self.seq = 0
+        self.lock = threading.Lock()
+        self.live = set()  # process group ids of the cases running now
+        self.stopping = False
+
+    def _limit(self):
+        resource.setrlimit(resource.RLIMIT_AS, (self.memory, self.memory))
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+
+    @staticmethod
+    def _killpg(pid):
+        try:
+            os.killpg(pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def stop(self):
+        """Kill every case running now and any started after: the run is being abandoned."""
+        with self.lock:
+            self.stopping = True
+            live = list(self.live)
+        for pid in live:
+            self._killpg(pid)
+
+    def normalise(self, text):
+        for a, b in self.mapping:
+            text = text.replace(a, b)
+        return text
+
+    def run(self, argv, cwd, extra_env):
+        with self.lock:
+            self.seq += 1
+            n = self.seq
+        d = os.path.join(self.scratch, "c%d" % n)
+        tmp = os.path.join(d, "tmp")
+        os.makedirs(tmp)
+        env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": d, "TMPDIR": tmp, "LC_ALL": "C.UTF-8", "TZ": "UTC"}
+        env.update(extra_env or {})
+        out, err = os.path.join(d, "stdout"), os.path.join(d, "stderr")
+        try:
+            with open(out, "wb") as fo, open(err, "wb") as fe:
+                start = time.monotonic()
+                p = subprocess.Popen([str(x) for x in argv], cwd=cwd, stdout=fo, stderr=fe, stdin=subprocess.DEVNULL,
+                                     env=env, start_new_session=True, preexec_fn=self._limit)
+                with self.lock:
+                    self.live.add(p.pid)
+                    stopping = self.stopping
+                if stopping:
+                    self._killpg(p.pid)
+                try:
+                    p.wait(self.timeout)
+                    timed = False
+                except subprocess.TimeoutExpired:
+                    timed = True
+                self._killpg(p.pid)  # whatever the case started in its group goes too
+                p.wait()
+                with self.lock:
+                    self.live.discard(p.pid)
+                wall = time.monotonic() - start
+            with open(out, "rb") as f:
+                so = f.read(MAX_OUTPUT)
+            with open(err, "rb") as f:
+                se = f.read(MAX_OUTPUT)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+        # The case's own HOME (and TMPDIR under it) is named by a sequence number that depends
+        # on scheduling, so it is mapped first, before the scratch directory as a whole.
+        own = sorted({(d, "$HOME"), (os.path.realpath(d), "$HOME")}, key=lambda p: -len(p[0]))
+
+        def clean(raw):
+            text = raw.decode("utf-8", "replace")
+            for a, b in own:
+                text = text.replace(a, b)
+            return self.normalise(text)
+
+        return p.returncode, timed, clean(so), clean(se), wall
+
+
+def finish_row(row, case_id, mapping):
+    """Fill in a row's id when the adapter left it out, and map private paths in its message."""
+    if isinstance(row, dict):
+        row = dict(row)
+        row.setdefault("id", case_id)
+        if isinstance(row.get("message"), str):
+            for a, b in mapping:
+                row["message"] = row["message"].replace(a, b)
+    return row
+
+
+def exit_on_sigterm():
+    """SIGTERM (a cancelled workflow run) raises SystemExit in the main thread, as SIGINT
+    raises KeyboardInterrupt, so finally blocks run: a batch adapter kills its driver, whose
+    process group would otherwise outlive this one, and the scratch tree is removed."""
+    def handler(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, handler)
+
+
+def cmd_run(a):
+    name = check_name(a.name)
+    exit_on_sigterm()
+    targets = read_targets()
+    if name not in targets:
+        die("%s is not in %s" % (name, TARGETS))
+    build = os.path.abspath(a.build)
+    out = os.path.abspath(a.out)
+    with open(os.path.join(build, "build.json"), encoding="utf-8") as f:
+        binfo = json.load(f)
+    if binfo.get("implementation") != name:
+        die("%s is a build of %s, not %s" % (build, binfo.get("implementation"), name))
+    limits = read_limits(name)
+    if a.timeout:
+        limits["timeout_s"] = a.timeout
+    adapter_sha = adapter_digest(name)  # before the run, so that a bad extra-files fails at once
+    oracle_sha = sha256_file(oracle_path())  # likewise a missing expected output
+    jobs = cpu_count()
+    if limits["jobs"]:
+        jobs = min(jobs, limits["jobs"])
+    if a.jobs:
+        jobs = min(jobs, a.jobs)
+    adapter = load_adapter(name)
+    corpus_sha = corpus_identity(warn=True)  # before the copy: what the rows are of
+    cases = corpus_cases()
+    gen = generated_ids(cases)
+    not_run = sorted(gen)
+    selected = [c for c in cases if c["id"] not in gen]
+    if a.only:
+        rx = re.compile(a.only)
+        selected = [c for c in selected if rx.search(c["id"])]
+    ids = {c["id"] for c in cases}
+    selected.sort(key=lambda c: c["id"])
+    os.makedirs(out, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="impl-run-", dir=a.work)
+    try:
+        corpus = os.path.join(work, "corpus")
+        copy_corpus(corpus)
+        mapping = sorted({(corpus, "$CORPUS"), (os.path.realpath(corpus), "$CORPUS"), (build, "$BUILD"),
+                          (os.path.realpath(build), "$BUILD"), (work, "$WORK"), (os.path.realpath(work), "$WORK")},
+                         key=lambda p: -len(p[0]))
+        jobs_cases = []
+        for c in selected:
+            d = os.path.join(corpus, c["manifest"], "cases", c["id"])
+            v = {"id": c["id"], "setup": c.get("setup")}
+            verify().apply_setup(v, d)
+            jobs_cases.append({"id": c["id"], "dir": d, "root": c["root_file"], "timeout": limits["timeout_s"],
+                               "memory_bytes": limits["memory_bytes"]})
+        print("run: %s, %d cases (%d generated not run), %d jobs, timeout %d s, memory %d MiB" % (
+            name, len(jobs_cases), len(not_run), jobs, limits["timeout_s"], limits["memory_bytes"] >> 20),
+            file=sys.stderr)
+        rows, times, bad = {}, {}, []
+        run_ids = {c["id"] for c in jobs_cases}
+        start = time.monotonic()
+
+        def take(case_id, row, wall):
+            row = finish_row(row, case_id, mapping)
+            if isinstance(row, dict) and "wall_s" in row:
+                wall = row.pop("wall_s")
+            errs = validate_row(row, ids)
+            if not errs and row["id"] not in run_ids:
+                errs = ["%s is not among the cases run" % row["id"]]
+            if not errs and row["id"] != case_id:
+                errs = ["row for %s has id %s" % (case_id, row["id"])]
+            if not errs and row["id"] in rows:
+                errs = ["id %s repeated" % row["id"]]
+            if errs:
+                bad.append("%s: %s (row %r)" % (case_id, "; ".join(errs), row))
+                return
+            rows[case_id] = row
+            if isinstance(wall, (int, float)):
+                times[case_id] = wall
+            if len(rows) % 500 == 0:
+                print("%d of %d, %.0f s" % (len(rows), len(jobs_cases), time.monotonic() - start), file=sys.stderr,
+                      flush=True)
+
+        if hasattr(adapter, "batch"):
+            gen = adapter.batch(build, jobs_cases, jobs)
+            try:
+                for row in gen:
+                    cid = row.get("id") if isinstance(row, dict) else None
+                    take(cid, row, None)
+            finally:
+                # On an early exit (an exception, SIGINT or SIGTERM) the adapter's own cleanup
+                # runs now, while the run's scratch tree is still there, not at some later
+                # garbage collection.
+                close = getattr(gen, "close", None)
+                if close:
+                    close()
+            if not bad:  # a case the batch gave no row for has no answer
+                for c in jobs_cases:
+                    rows.setdefault(c["id"], failed_row(c["id"], "no-answer"))
+        else:
+            scratch = os.path.join(work, "scratch")
+            os.makedirs(scratch)
+            runner = Runner(limits, scratch, mapping)
+            envf = getattr(adapter, "env", None)
+
+            def one(c):
+                argv = adapter.argv(build, c)
+                rc, timed, so, se, wall = runner.run(argv, c["dir"], envf(build, c) if envf else None)
+                if timed:
+                    return c, failed_row(c["id"], "timeout"), wall
+                if rc < 0:
+                    return c, failed_row(c["id"], "crash"), wall
+                return c, adapter.parse(rc, so, se, c), wall
+
+            ex = concurrent.futures.ThreadPoolExecutor(jobs)
+            finished = False
+            try:
+                for c, row, wall in ex.map(one, jobs_cases):
+                    take(c["id"], row, wall)
+                finished = True
+            finally:
+                if not finished:  # an exception, SIGINT or SIGTERM: drop the queue, kill what runs
+                    runner.stop()
+                ex.shutdown(wait=True, cancel_futures=True)
+        if bad:
+            die("%d invalid rows from the adapter:\n  %s" % (len(bad), "\n  ".join(bad[:20])))
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    write_text(os.path.join(out, "rows.jsonl"), "".join(dumps(rows[k]) + "\n" for k in sorted(rows)))
+    write_text(os.path.join(out, "times.tsv"),
+               "id\twall_s\n" + "".join("%s\t%.3f\n" % (k, times[k]) for k in sorted(times)))
+    meta = {
+        "implementation": name,
+        "repo": targets[name]["repo"],
+        "branch": targets[name]["branch"],
+        "commit": binfo["commit"],
+        "commit_date": binfo["commit_date"],
+        "version": binfo["version"],
+        "adapter_sha256": adapter_sha,
+        "impl_sha256": sha256_file(os.path.join(ROOT, "scripts", "impl")),
+        "verify_sha256": sha256_file(os.path.join(ROOT, "scripts", "verify")),
+        "corpus_commit": git("rev-parse", "HEAD", check=False) or None,
+        "corpus_sha256": corpus_sha,
+        "oracle_sha256": oracle_sha,
+        "toolchain": binfo.get("toolchain") or {},
+        "limits": {k: limits[k] for k in LIMIT_META_KEYS},
+        "cases_run": len(rows),
+        "not_run": not_run,
+    }
+    if a.only:
+        meta["only"] = a.only
+    write_text(os.path.join(out, "meta.json"), dumps_doc(meta))
+    print("run: %d rows in %.0f s" % (len(rows), time.monotonic() - start), file=sys.stderr)
+    return 0
+
+
+# ---------------------------------------------------------------------------------------
+# page, publish
+
+
+def fmt_n(n):
+    return "{:,}".format(n)
+
+
+def repo_web(repo):
+    url = repo[:-4] if repo.endswith(".git") else repo
+    return url.rstrip("/")
+
+
+def md_code(text):
+    """text as a Markdown code span that is safe in a table cell: it comes from upstream (the
+    version line), so no link, image or HTML in it may render. The fence is one backtick
+    longer than the longest run of backticks inside, and a pipe is escaped for the table."""
+    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return fence + pad + text.replace("|", "\\|") + pad + fence
+
+
+def printable_line(text):
+    """True when text has no control characters (so it is one line of plain text)."""
+    return not any(ord(ch) < 0x20 or 0x7f <= ord(ch) < 0xa0 for ch in text)
+
+
+def page_section(name, meta, summary, oinfo):
+    """The generated section of docs/results-<name>.md. Deterministic: it names the upstream
+    commit and its commit date, never the time of the run."""
+    commit = meta["commit"]
+    oracle = "SANY %s (tlaplus `%s`), `expected/oracle.jsonl` sha256 `%s`" % (
+        oinfo.get("label") or "?", (oinfo.get("tlaplus_commit") or "?")[:12], summary["oracle_sha256"][:12])
+    s = summary["scored"]
+    lines = [
+        BEGIN,
+        "",
+        "| | |",
+        "|---|---|",
+        "| upstream commit | [`%s`](%s/tree/%s) on `%s` |" % (commit[:12], repo_web(meta["repo"]), commit, meta["branch"]),
+        "| commit date | %s |" % meta["commit_date"],
+        "| version | %s |" % md_code(meta["version"]),
+        "| scored against | %s |" % oracle,
+        "| cases scored | %s |" % fmt_n(s),
+        "| verdict agreement | %s of %s (%s%%) |" % (fmt_n(summary["verdict"]["agree"]), fmt_n(s), summary["verdict"]["pct"]),
+        "| logical agreement | %s of %s (%s%%) |" % (fmt_n(summary["logical"]["agree"]), fmt_n(s), summary["logical"]["pct"]),
+        "",
+        "| disagreement | cases |",
+        "|---|---:|",
+    ]
+    for k in KINDS:
+        text = KIND_TEXT[k] % name if "%s" in KIND_TEXT[k] else KIND_TEXT[k]
+        lines.append("| %s | %s |" % (text, fmt_n(summary["disagreements"][k])))
+    lines += [
+        "",
+        "Each disagreement is listed in [`results/implementations/%s/diff.tsv.gz`](../results/implementations/%s/diff.tsv.gz)."
+        % (name, name),
+        "",
+        END,
+    ]
+    return "\n".join(lines)
+
+
+def replace_section(text, section, where):
+    lines = text.split("\n")
+    try:
+        b = lines.index(BEGIN)
+        e = lines.index(END)
+    except ValueError:
+        die("%s has no generated section (the lines %s and %s)" % (where, BEGIN, END))
+    if e < b:
+        die("%s: the generated section's markers are out of order" % where)
+    return "\n".join(lines[:b] + section.split("\n") + lines[e + 1:])
+
+
+def cmd_page(a):
+    name = check_name(a.name)
+    res = os.path.join(ROOT, "results", IMPL_DIR, name)
+    with open(os.path.join(res, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    with open(os.path.join(res, "summary.json"), encoding="utf-8") as f:
+        summary = json.load(f)
+    rel = os.path.join("docs", "results-%s.md" % name)
+    path = os.path.join(ROOT, rel)
+    with open(path, encoding="utf-8") as f:
+        old = f.read()
+    new = replace_section(old, page_section(name, meta, summary, oracle_info()), rel)
+    if a.check:
+        if new != old:
+            die("%s: the generated section is out of date; run scripts/impl page %s" % (rel, name))
+        return 0
+    if new != old:
+        write_text(path, new)
+        print("page: %s updated" % rel)
+    return 0
+
+
+def validate_artifact(name, art, targets, ids):
+    """Check every file of an artifact; returns (meta, rows). Dies on the first problem."""
+    if not os.path.isdir(art) or os.path.islink(art):
+        die("artifact %s is not a directory" % art)
+    present = sorted(os.listdir(art))
+    for fn in present:
+        p = os.path.join(art, fn)
+        if fn not in ARTIFACT_FILES:
+            die("artifact: unexpected file %s" % fn)
+        if os.path.islink(p) or not os.path.isfile(p):
+            die("artifact: %s is not a regular file" % fn)
+        if os.path.getsize(p) > ARTIFACT_FILES[fn][1]:
+            die("artifact: %s is larger than %d bytes" % (fn, ARTIFACT_FILES[fn][1]))
+    for fn, (required, _) in sorted(ARTIFACT_FILES.items()):
+        if required and fn not in present:
+            die("artifact: %s is missing" % fn)
+    with open(os.path.join(art, "meta.json"), encoding="utf-8") as f:
+        try:
+            meta = json.load(f)
+        except ValueError as e:
+            die("artifact: meta.json is not JSON (%s)" % e)
+    if not isinstance(meta, dict) or set(meta) != set(META_KEYS):
+        die("artifact: meta.json must have exactly the keys %s" % ", ".join(META_KEYS))
+    t = targets[name]
+    checks = [
+        (meta["implementation"] == name, "implementation is %r, not %r" % (meta["implementation"], name)),
+        (meta["repo"] == t["repo"], "repo is %r; %s says %r" % (meta["repo"], TARGETS, t["repo"])),
+        (meta["branch"] == t["branch"], "branch is %r; %s says %r" % (meta["branch"], TARGETS, t["branch"])),
+        (isinstance(meta["commit"], str) and bool(RE_COMMIT.match(meta["commit"])), "commit is not 40 hex digits"),
+        (isinstance(meta["commit_date"], str) and bool(RE_DATE.match(meta["commit_date"])), "commit_date is not ISO 8601"),
+        (isinstance(meta["version"], str) and 0 < len(meta["version"]) <= 200 and printable_line(meta["version"]),
+         "version is not a line of at most 200 printable characters"),
+        (isinstance(meta["adapter_sha256"], str) and bool(RE_SHA256.match(meta["adapter_sha256"])), "bad adapter_sha256"),
+        (isinstance(meta["impl_sha256"], str) and bool(RE_SHA256.match(meta["impl_sha256"])), "bad impl_sha256"),
+        (isinstance(meta["verify_sha256"], str) and bool(RE_SHA256.match(meta["verify_sha256"])), "bad verify_sha256"),
+        (meta["corpus_commit"] is None or (isinstance(meta["corpus_commit"], str) and bool(RE_COMMIT.match(meta["corpus_commit"]))),
+         "bad corpus_commit"),
+        (isinstance(meta["corpus_sha256"], str) and bool(RE_SHA256.match(meta["corpus_sha256"])), "bad corpus_sha256"),
+        (isinstance(meta["oracle_sha256"], str) and bool(RE_SHA256.match(meta["oracle_sha256"])), "bad oracle_sha256"),
+        (isinstance(meta["toolchain"], dict) and all(isinstance(k, str) and (v is None or (isinstance(v, str) and len(v) <= 200))
+                                                    for k, v in meta["toolchain"].items()), "bad toolchain"),
+        (isinstance(meta["limits"], dict) and all(isinstance(v, int) and not isinstance(v, bool)
+                                                  for v in meta["limits"].values()), "bad limits"),
+        (isinstance(meta["cases_run"], int), "bad cases_run"),
+        (isinstance(meta["not_run"], list) and all(isinstance(x, str) and x in ids for x in meta["not_run"]), "bad not_run"),
+    ]
+    for ok, why in checks:
+        if not ok:
+            die("artifact: meta.json: " + why)
+    rows = read_rows(os.path.join(art, "rows.jsonl"), ids)
+    if meta["cases_run"] != len(rows):
+        die("artifact: meta.json says %d cases ran, rows.jsonl has %d" % (meta["cases_run"], len(rows)))
+    with open(os.path.join(art, "times.tsv"), encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    if lines[0] != "id\twall_s" or lines[-1] != "":
+        die("artifact: times.tsv must start with the header id<TAB>wall_s and end with a newline")
+    for line in lines[1:-1]:
+        parts = line.split("\t")
+        if len(parts) != 2 or parts[0] not in rows or not re.match(r"^\d+(\.\d+)?$", parts[1]):
+            die("artifact: times.tsv: bad line %r" % line[:200])
+    return meta, rows
+
+
+def cmd_publish(a):
+    name = check_name(a.name)
+    targets = read_targets()
+    if name not in targets:
+        die("%s is not in %s; not published" % (name, TARGETS))
+    if git("symbolic-ref", "-q", "--short", "HEAD", check=False) != "main":
+        die("publish runs only from a checkout of main")
+    if git("status", "--porcelain", "--untracked-files=no"):
+        die("publish runs only from a clean checkout")
+    oinfo = oracle_info()
+    cases = corpus_cases()
+    ids = {c["id"] for c in cases}
+    meta, rows = validate_artifact(name, os.path.abspath(a.artifact), targets, ids)
+    if a.commit is not None and meta["commit"] != a.commit:
+        die("the artifact is a run of %s, not of %s, the commit this workflow run was dispatched for"
+            % (meta["commit"], a.commit))
+    if meta["oracle_sha256"] != oinfo["sha256"]:
+        die("the run was scored against expected/oracle.jsonl %s, but main now has %s; the next poll runs it again"
+            % (meta["oracle_sha256"][:12], oinfo["sha256"][:12]))
+    if meta["adapter_sha256"] != adapter_digest(name):
+        die("the run used another adapter than %s/%s/ on main; the next poll runs it again" % (IMPL_DIR, name))
+    if meta["impl_sha256"] != sha256_file(os.path.join(ROOT, "scripts", "impl")):
+        die("the run used another scripts/impl than main's; the next poll runs it again")
+    # scripts/verify loads the manifests and materializes every case (apply_setup) the run read.
+    if meta["verify_sha256"] != sha256_file(os.path.join(ROOT, "scripts", "verify")):
+        die("the run used another scripts/verify than main's; the next poll runs it again")
+    if meta["corpus_sha256"] != corpus_identity():
+        die("the run read another corpus (%s/, %s/ and %s/) than main's; the next poll runs it again" % CORPUS_DIRS)
+    main_limits = read_limits(name)
+    if set(meta["limits"]) != set(LIMIT_META_KEYS):
+        die("the run recorded the limits %s, not %s; not published" % (sorted(meta["limits"]), ", ".join(LIMIT_META_KEYS)))
+    if meta["limits"] != {k: main_limits[k] for k in LIMIT_META_KEYS}:
+        die("the run used other limits (%s) than %s on main; the next poll runs it again" % (meta["limits"], LIMITS))
+    # The artifact's own summary.json and diff.tsv are never used: the score is recomputed
+    # here from the rows and this checkout's expected output.
+    summary, diff = score(rows, read_oracle(), cases)
+    summary["oracle_sha256"] = oinfo["sha256"]
+    rows_text = "".join(dumps(rows[k]) + "\n" for k in sorted(rows))
+    with open(os.path.join(a.artifact, "times.tsv"), encoding="utf-8") as f:
+        times_text = f.read()
+    res = "results/%s/%s" % (IMPL_DIR, name)
+    files = {
+        res + "/rows.jsonl.gz": gzip_bytes(rows_text),
+        res + "/summary.json": dumps_doc(summary).encode(),
+        res + "/diff.tsv.gz": gzip_bytes(diff_tsv(diff)),
+        res + "/times.tsv.gz": gzip_bytes(times_text),
+        res + "/meta.json": dumps_doc(meta).encode(),
+    }
+    page_rel = "docs/results-%s.md" % name
+    page_path = os.path.join(ROOT, page_rel)
+    if not os.path.exists(page_path):
+        die("%s is missing" % page_rel)
+    with open(page_path, encoding="utf-8") as f:
+        page = f.read()
+    files[page_rel] = replace_section(page, page_section(name, meta, summary, oinfo), page_rel).encode()
+    index_path = os.path.join(ROOT, INDEX)
+    index = {"implementations": {}}
+    if os.path.exists(index_path):
+        with open(index_path, encoding="utf-8") as f:
+            index["implementations"] = json.load(f).get("implementations", {})
+    index["implementations"][name] = {
+        "repo": meta["repo"],
+        "branch": meta["branch"],
+        "commit": meta["commit"],
+        "commit_date": meta["commit_date"],
+        "version": meta["version"],
+        "oracle": {"label": oinfo["label"], "tlaplus_commit": oinfo["tlaplus_commit"], "sha256": oinfo["sha256"]},
+        "scored": summary["scored"],
+        "verdict": summary["verdict"],
+        "logical": summary["logical"],
+        "disagreements": summary["disagreements"],
+        "results": res + "/",
+    }
+    files[INDEX] = dumps_doc(index).encode()
+    new = commit_files(files, "%s: results at %s" % (name, meta["commit"][:12]))
+    if new is None:
+        print("publish: %s at %s is already published as it stands; nothing to do" % (name, meta["commit"][:12]))
+        return 0
+    print("publish: commit %s" % new)
+    print("publish: %s scored %d, verdict %s%%, logical %s%%" % (name, summary["scored"], summary["verdict"]["pct"],
+                                                                  summary["logical"]["pct"]))
+    if not a.push:
+        print("publish: dry run; would push %s to main" % new)
+        return 0
+    # All or nothing: if main moved meanwhile, nothing lands and the caller retries.
+    base = git("rev-parse", "HEAD")
+    if subprocess.run(["git", "push", "--atomic", "origin", "%s:refs/heads/main" % new], cwd=ROOT).returncode != 0:
+        # Only a main that moved since this checkout is a lost race worth retrying. Any other
+        # refusal (protection, size, credentials, no remote) is final.
+        remote = subprocess.run(["git", "ls-remote", "origin", "refs/heads/main"], cwd=ROOT,
+                                capture_output=True, text=True)
+        tip = remote.stdout.split()[:1] if remote.returncode == 0 else []
+        if tip and RE_COMMIT.match(tip[0]) and tip[0] != base:
+            print("publish: push rejected: main moved to %s; retry on a fresh main" % tip[0][:12], file=sys.stderr)
+            return EX_TEMPFAIL
+        print("publish: push refused, and not because main moved; not retrying", file=sys.stderr)
+        return 1
+    git("update-ref", "refs/heads/main", new)
+    git("reset", "-q", "--hard", new)
+    return 0
+
+
+def commit_files(files, message):
+    """A commit on HEAD with these paths replaced, made with a private index so the working
+    tree is not touched. None if the tree would not change."""
+    head = git("rev-parse", "HEAD")
+    tmp = tempfile.mkdtemp(prefix="impl-index-")
+    env = dict(os.environ, GIT_INDEX_FILE=os.path.join(tmp, "index"), GIT_AUTHOR_NAME=GIT_NAME,
+               GIT_AUTHOR_EMAIL=GIT_EMAIL, GIT_COMMITTER_NAME=GIT_NAME, GIT_COMMITTER_EMAIL=GIT_EMAIL)
+    try:
+        git("read-tree", head, env=env)
+        for rel, data in sorted(files.items()):
+            blob = git("hash-object", "-w", "--stdin", env=env, input=data)
+            git("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, rel), env=env)
+        tree = git("write-tree", env=env)
+        if tree == git("rev-parse", head + "^{tree}"):
+            return None
+        return git("commit-tree", tree, "-p", head, "-m", message, env=env)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+# ---------------------------------------------------------------------------------------
+# poll
+
+
+def api(method, path, body=None):
+    req = urllib.request.Request("https://api.github.com" + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                                          "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    with urllib.request.urlopen(req) as r:
+        data = r.read()
+    return json.loads(data) if data else None
+
+
+def list_runs(repo):
+    out, page = [], 1
+    while page <= 10:
+        got = api("GET", "/repos/%s/actions/workflows/%s/runs?per_page=100&page=%d" % (repo, WORKFLOW, page))
+        out += got.get("workflow_runs", [])
+        if len(got.get("workflow_runs", [])) < 100:
+            break
+        page += 1
+    return out
+
+
+def cancel(repo, run_id):
+    """Cancel a run; a 409 falls back to force-cancel (as scripts/poll does). A run that still
+    will not go is reported, and the next poll tries again."""
+    for verb in ("cancel", "force-cancel"):
+        try:
+            api("POST", "/repos/%s/actions/runs/%d/%s" % (repo, run_id, verb))
+            return
+        except urllib.error.HTTPError as e:
+            if e.code != 409:
+                raise
+            print("  %s %d: 409 %s" % (verb, run_id, e.read().decode(errors="replace")[:200]))
+
+
+def poll_key(name, commit, oracle_sha, corpus_sha, root=ROOT):
+    """The first 16 hex digits of a SHA-256 over the implementation, its upstream commit, its
+    adapter, the files that decide a run, the corpus (corpus_identity) and the expected output
+    it is scored against."""
+    h = hashlib.sha256()
+    h.update(("impl %s %s\n" % (name, commit)).encode())
+    h.update(("adapter %s\n" % files_digest(adapter_files(name, root), root)).encode())
+    h.update(("inputs %s\n" % files_digest(KEY_FILES, root)).encode())
+    h.update(("corpus %s\n" % corpus_sha).encode())
+    h.update(("oracle %s\n" % oracle_sha).encode())
+    return h.hexdigest()[:16]
+
+
+def read_poll_paths(root=ROOT):
+    """The push paths filter of implementations-poll.yml: the items of its one "paths:" list.
+    A small line reader, not YAML: the list is a block of "- pattern" lines, comments allowed."""
+    path = os.path.join(root, ".github", "workflows", POLL_WORKFLOW)
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    starts = [i for i, l in enumerate(lines) if re.match(r"^\s*paths:\s*$", l)]
+    if len(starts) != 1:
+        die("%s: want exactly one block list 'paths:', found %d" % (POLL_WORKFLOW, len(starts)))
+    indent = len(lines[starts[0]]) - len(lines[starts[0]].lstrip())
+    out = []
+    for l in lines[starts[0] + 1:]:
+        if not l.strip() or l.strip().startswith("#"):
+            continue
+        if len(l) - len(l.lstrip()) <= indent:
+            break
+        m = re.match(r"^\s*-\s+(\S+?)\s*(#.*)?$", l)
+        if not m:
+            die("%s: not a list item in paths: %r" % (POLL_WORKFLOW, l))
+        out.append(m.group(1).strip("'\""))
+    return out
+
+
+def filter_regex(pattern):
+    """A GitHub Actions path filter as a regular expression: ** matches anything, * anything
+    but /, ? one character but /. Negation and character classes are not supported here."""
+    if pattern.startswith("!") or any(c in pattern for c in "[]+"):
+        die("%s: the paths filter %r uses syntax scripts/impl does not check" % (POLL_WORKFLOW, pattern))
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("".join(out) + r"\Z")
+
+
+def poll_inputs(root=ROOT):
+    """Repository paths whose change changes some poll key: KEY_FILES, the expected output,
+    every file of each implementation's adapter (its directory and its extra-files), and a
+    path inside each of CORPUS_DIRS (standing for every file there)."""
+    out = set(KEY_FILES) | {ORACLE}
+    for top in CORPUS_DIRS:
+        out.add("%s/any/file" % top)
+    impl_root = os.path.join(root, IMPL_DIR)
+    for name in sorted(os.listdir(impl_root)):
+        if os.path.isdir(os.path.join(impl_root, name)):
+            try:
+                out.update(adapter_files(name, root))
+            except ExtraFilesError as e:
+                die(str(e))
+    return sorted(out)
+
+
+def uncovered_poll_inputs(root=ROOT, patterns=None):
+    """The poll_inputs() that no pattern of implementations-poll.yml's paths filter matches:
+    a push changing one of them would not run the poll until the next hour."""
+    rxs = [filter_regex(p) for p in (read_poll_paths(root) if patterns is None else patterns)]
+    return [p for p in poll_inputs(root) if not any(rx.match(p) for rx in rxs)]
+
+
+def parse_time(s):
+    return datetime.datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+
+
+def decide(name, key, runs, now):
+    """What poll does for one implementation, from the runs of implementations.yml: returns
+    (action, reason) with action dispatch or wait."""
+    named = []
+    for r in runs:
+        m = RE_RUN.match(r.get("display_title") or r.get("name") or "")
+        if m and m.group(1) == name:
+            named.append((m.group(3), r))
+    mine = [r for k, r in named if k == key]
+    live = [r for r in mine if r["status"] != "completed"]
+    good = [r for r in mine if r.get("conclusion") == "success"]
+    failed = [r for r in mine if r["status"] == "completed" and r.get("conclusion") not in ("success", "cancelled")]
+    if good:
+        return "wait", "up to date (%s)" % good[0].get("html_url", good[0].get("id"))
+    if live:
+        return "wait", "running (%s)" % live[0].get("html_url", live[0].get("id"))
+    if len(failed) >= 2:
+        return "wait", "failed %d times, not retrying (%s)" % (len(failed), failed[0].get("html_url", failed[0].get("id")))
+    recent = [r for _, r in named if r.get("created_at") and (now - parse_time(r["created_at"])).total_seconds() < RATE_WINDOW_S]
+    if recent:
+        last = max(parse_time(r["created_at"]) for r in recent)
+        return "wait", "due, but a run started at %s; at most one an hour" % last.strftime("%H:%M:%SZ")
+    return "dispatch", "due"
+
+
+def cmd_poll(a):
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    token = bool(os.environ.get("GITHUB_TOKEN"))
+    if not a.dry_run and (not token or not repo):
+        die("poll needs GITHUB_TOKEN and GITHUB_REPOSITORY (or --dry-run)")
+    if not os.path.isfile(os.path.join(ROOT, ORACLE)):
+        print("no expected output yet: %s is absent, so there is nothing to score against; nothing dispatched" % ORACLE)
+        return 0
+    oracle_sha = sha256_file(os.path.join(ROOT, ORACLE))
+    corpus_sha = corpus_identity()
+    print("oracle %s" % oracle_sha)
+    print("corpus %s" % corpus_sha)
+    runs = None
+    if token and repo:
+        runs = list_runs(repo)
+    else:
+        print("no GITHUB_TOKEN or GITHUB_REPOSITORY: runs not listed; showing what would be dispatched with no runs")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    current = {}
+    failures = 0
+    for name, t in read_targets().items():
+        p = subprocess.run(["git", "ls-remote", t["repo"], "refs/heads/" + t["branch"]], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE)
+        tip = p.stdout.decode().split()[:1]
+        if p.returncode != 0 or not tip or not RE_COMMIT.match(tip[0]):
+            print("%-12s %s %s: cannot read the branch tip: %s" % (name, t["repo"], t["branch"],
+                                                                  p.stderr.decode(errors="replace").strip()[:200]))
+            failures += 1
+            continue
+        commit = tip[0]
+        try:
+            files = adapter_files(name)
+        except ExtraFilesError as e:
+            print("%-12s %s: %s; skipped" % (name, commit[:12], e))
+            failures += 1
+            continue
+        key = poll_key(name, commit, oracle_sha, corpus_sha)
+        if not files:
+            print("%-12s %s key %s: no adapter in %s/%s/; skipped" % (name, commit[:12], key, IMPL_DIR, name))
+            continue
+        current[name] = key
+        action, why = decide(name, key, runs or [], now)
+        print("%-12s %s key %s: %s%s" % (name, commit[:12], key, "dispatch: " if action == "dispatch" else "", why))
+        if action == "dispatch" and not a.dry_run:
+            api("POST", "/repos/%s/actions/workflows/%s/dispatches" % (repo, WORKFLOW),
+                {"ref": "main", "inputs": {"name": name, "commit": commit, "key": key}})
+    for r in runs or []:
+        m = RE_RUN.match(r.get("display_title") or r.get("name") or "")
+        if not m or r["status"] == "completed":
+            continue
+        if m.group(1) in current and current[m.group(1)] == m.group(3):
+            continue
+        if m.group(1) not in current and m.group(1) in read_targets():
+            continue  # its tip could not be read this time; leave it
+        print("cancel %s (stale key): %s" % (r["id"], r.get("display_title") or r.get("name")))
+        if not a.dry_run:
+            cancel(repo, r["id"])
+    return 1 if failures else 0
+
+
+# ---------------------------------------------------------------------------------------
+# selftest
+
+SELFTEST = "_selftest"
+
+
+def selftest_expect(cond, what):
+    if not cond:
+        raise AssertionError(what)
+    print("  ok: " + what)
+
+
+def cmd_selftest(a):
+    """Build a small repository from implementations/_selftest/ (a corpus of a dozen cases, an
+    oracle, a results page and an adapter that runs python3 for canned answers), then run,
+    score and publish into it, offline."""
+    fixture = os.path.join(ROOT, IMPL_DIR, SELFTEST)
+    tmp = tempfile.mkdtemp(prefix="impl-selftest-")
+    try:
+        repo = os.path.join(tmp, "repo")
+        shutil.copytree(os.path.join(fixture, "repo"), repo, symlinks=True)
+        os.makedirs(os.path.join(repo, "scripts"))
+        for s in ("impl", "verify"):
+            shutil.copy2(os.path.join(HERE, s), os.path.join(repo, "scripts", s))
+        os.makedirs(os.path.join(repo, IMPL_DIR, SELFTEST))
+        for fn in ("adapter.py", "build.sh", "fake.py"):
+            shutil.copy2(os.path.join(fixture, fn), os.path.join(repo, IMPL_DIR, SELFTEST, fn))
+        shutil.copy2(os.path.join(ROOT, TOOLCHAIN_LOCK), os.path.join(repo, TOOLCHAIN_LOCK))
+        genv = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.invalid", GIT_COMMITTER_NAME="t",
+                    GIT_COMMITTER_EMAIL="t@example.invalid", GIT_AUTHOR_DATE="2026-01-02T03:04:05+02:00",
+                    GIT_COMMITTER_DATE="2026-01-02T03:04:05+02:00")
+        genv.pop("GITHUB_TOKEN", None)
+        # The upstream: a one-commit repository with a fixed date.
+        up = os.path.join(tmp, "upstream")
+        os.makedirs(up)
+        write_text(os.path.join(up, "README"), "selftest upstream\n")
+        for args in (["init", "-q", "-b", "main"], ["add", "README"], ["commit", "-q", "-m", "upstream"]):
+            git(*args, cwd=up, env=genv)
+        up_commit = git("rev-parse", "HEAD", cwd=up)
+        write_text(os.path.join(repo, TARGETS), "# name\trepo\tbranch\n%s\t%s\tmain\n" % (SELFTEST, up))
+        for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-q", "-m", "fixture"]):
+            git(*args, cwd=repo, env=genv)
+        origin = os.path.join(tmp, "origin.git")
+        git("clone", "-q", "--bare", repo, origin, cwd=tmp, env=genv)
+        git("remote", "add", "origin", origin, cwd=repo, env=genv)
+        git("fetch", "-q", "origin", cwd=repo, env=genv)
+        impl = os.path.join(repo, "scripts", "impl")
+
+        def sh(*args, want=0, env=None):
+            p = subprocess.run([sys.executable, impl] + list(args), cwd=repo, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=env or genv)
+            out = p.stdout.decode() + p.stderr.decode()
+            if p.returncode != want:
+                raise AssertionError("scripts/impl %s exited %d, want %d:\n%s" % (" ".join(args), p.returncode, want, out))
+            return out
+
+        print("selftest: build")
+        build = os.path.join(tmp, "build")
+        sh("build", SELFTEST, up, build)
+        with open(os.path.join(build, "build.json"), encoding="utf-8") as f:
+            binfo = json.load(f)
+        selftest_expect(binfo["commit"] == up_commit and binfo["version"] == "selftest 1.0"
+                        and binfo["commit_date"] == "2026-01-02T03:04:05+02:00", "build records commit, date and version")
+
+        print("selftest: run")
+        out1, out2 = os.path.join(tmp, "out1"), os.path.join(tmp, "out2")
+        sh("run", SELFTEST, build, out1, "--jobs", "4")
+        sh("run", SELFTEST, build, out2, "--jobs", "2")
+        for fn in ("rows.jsonl", "meta.json"):
+            with open(os.path.join(out1, fn), "rb") as f1, open(os.path.join(out2, fn), "rb") as f2:
+                selftest_expect(f1.read() == f2.read(), "%s is byte-identical across runs" % fn)
+        rows = {}
+        with open(os.path.join(out1, "rows.jsonl"), encoding="utf-8") as f:
+            for line in f:
+                r = json.loads(line)
+                rows[r["id"]] = r
+        with open(os.path.join(fixture, "expected-rows.json"), encoding="utf-8") as f:
+            want_rows = json.load(f)
+        for cid, want in sorted(want_rows.items()):
+            selftest_expect(rows.get(cid) == want, "row %s is %s" % (cid, dumps(want)))
+        selftest_expect(set(rows) == set(want_rows), "rows cover exactly the cases run (no generated case)")
+        with open(os.path.join(out1, "meta.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+        selftest_expect(meta["not_run"] == ["S-generated"], "the generated case is recorded as not run")
+        corp = corpus_identity(repo)
+        selftest_expect(meta["corpus_sha256"] == corp and RE_SHA256.match(corp), "meta.json names the corpus the run read")
+        with open(os.path.join(out1, "times.tsv"), encoding="utf-8") as f:
+            times = f.read().splitlines()
+        selftest_expect(times[0] == "id\twall_s" and len(times) == len(rows) + 1, "times.tsv has a wall time per row")
+        with open(os.path.join(out1, "rows.jsonl"), encoding="utf-8") as f:
+            text = f.read() + dumps(dict(meta, repo=None))  # the fixture's upstream is a local path
+        selftest_expect(tmp not in text and tempfile.gettempdir() + "/" not in text and os.uname().nodename not in text,
+                        "rows and meta carry no path or host")
+
+        print("selftest: validation")
+        bad = sh("run", SELFTEST, build, os.path.join(tmp, "bad"), "--only", "^S-accept$", want=1,
+                 env=dict(genv, SELFTEST_MALFORMED="1"))
+        selftest_expect("invalid rows" in bad and not os.path.exists(os.path.join(tmp, "bad", "rows.jsonl")),
+                        "a malformed row fails the run and writes no rows")
+        base = failed_row("x", "ok")
+        base.update(verdict="accept", exit_error_codes=0)
+        selftest_expect(validate_row(base) == [], "a valid accept passes validation")
+        for change, what in (({"verdict": "maybe"}, "a bad verdict"), ({"status": "fine"}, "a bad status"),
+                             ({"first_position": "M:3"}, "a bad position"), ({"message": "x" * 501}, "a long message"),
+                             ({"exit_error_codes": 1}, "a bad class"), ({"extra": 1}, "an extra key"),
+                             ({"status": "timeout"}, "a verdict on a timeout"), ({"exit_error_codes": True}, "a boolean class"),
+                             ({"verdict": "reject", "exit_error_codes": 0}, "a reject with class 0"),
+                             ({"verdict": "reject", "exit_error_codes": 4.0, "first_position": "M:1:1"}, "a float class"),
+                             ({"verdict": "reject", "exit_error_codes": 4, "first_position": "M:1:1\n"}, "a position ending in a newline"),
+                             ({"verdict": "reject", "exit_error_codes": 4, "first_position": "A\tB:1:1"}, "a position with a tab")):
+            r = dict(base)
+            r.update(change)
+            selftest_expect(validate_row(r) != [], "validation rejects %s" % what)
+
+        print("selftest: score")
+        sh("score", os.path.join(out1, "rows.jsonl"), out1)
+        with open(os.path.join(out1, "summary.json"), encoding="utf-8") as f:
+            summary = json.load(f)
+        with open(os.path.join(fixture, "expected-summary.json"), encoding="utf-8") as f:
+            want_summary = json.load(f)
+        selftest_expect({k: summary[k] for k in want_summary} == want_summary, "summary is %s" % dumps(want_summary))
+        with open(os.path.join(out1, "diff.tsv"), encoding="utf-8") as f:
+            diff_lines = f.read().splitlines()
+        selftest_expect(diff_lines[0] == "\t".join(DIFF_HEADER) and len(diff_lines) == 1 + sum(summary["disagreements"].values())
+                        and diff_lines[1:] == sorted(diff_lines[1:]), "diff.tsv has one sorted line per disagreement")
+        partial = os.path.join(tmp, "partial.jsonl")
+        with open(partial, "w", encoding="utf-8") as f:
+            f.write(dumps(rows["S-accept"]) + "\n")
+        sh("score", partial, os.path.join(tmp, "partial"))
+        with open(os.path.join(tmp, "partial", "summary.json"), encoding="utf-8") as f:
+            ps = json.load(f)
+        selftest_expect(ps["disagreements"]["no-answer"] == ps["scored"] - 1, "a missing row is a no-answer disagreement")
+
+        print("selftest: publish")
+        art = os.path.join(tmp, "artifact")
+        os.makedirs(art)
+        for fn in ("rows.jsonl", "times.tsv", "meta.json", "diff.tsv"):
+            shutil.copy2(os.path.join(out1, fn), os.path.join(art, fn))
+        forged = dict(summary, logical={"agree": 999, "pct": "100.00"})
+        write_text(os.path.join(art, "summary.json"), dumps_doc(forged))
+        out = sh("publish", SELFTEST, art)
+        new = re.search(r"publish: commit ([0-9a-f]{40})", out).group(1)
+        selftest_expect(git("rev-parse", "HEAD", cwd=repo) != new and not git("status", "--porcelain", cwd=repo),
+                        "a dry run leaves main and the working tree alone")
+        published = json.loads(git("show", new + ":results/implementations/%s/summary.json" % SELFTEST, cwd=repo))
+        selftest_expect(published == summary, "publish re-scores and ignores the artifact's summary")
+        page = git("show", "%s:docs/results-%s.md" % (new, SELFTEST), cwd=repo)
+        selftest_expect(BEGIN in page and up_commit[:12] in page and "2026-01-02T03:04:05+02:00" in page
+                        and "%d of %d" % (summary["logical"]["agree"], summary["scored"]) in page
+                        and page.startswith("<!-- Copyright") and page.rstrip().endswith("hand-written tail."),
+                        "the page's generated section is rewritten and the rest kept")
+        index = json.loads(git("show", new + ":" + INDEX, cwd=repo))
+        selftest_expect(index["implementations"][SELFTEST]["commit"] == up_commit, "IMPLEMENTATIONS.json names the commit")
+        blob = subprocess.run(["git", "show", new + ":results/implementations/%s/rows.jsonl.gz" % SELFTEST], cwd=repo,
+                              stdout=subprocess.PIPE, check=True).stdout
+        selftest_expect(blob[4:8] == b"\0\0\0\0" and gzip.decompress(blob) == open(os.path.join(out1, "rows.jsonl"), "rb").read(),
+                        "rows.jsonl.gz has mtime 0 and the run's rows")
+        selftest_expect(git("log", "-1", "--format=%an <%ae>|%s", new, cwd=repo)
+                        == "%s <%s>|%s: results at %s" % (GIT_NAME, GIT_EMAIL, SELFTEST, up_commit[:12]), "commit author and message")
+
+        print("selftest: publish refusals")
+        moved = os.path.join(tmp, "moved")
+        shutil.copytree(art, moved)
+        m = dict(meta, oracle_sha256="0" * 64)
+        write_text(os.path.join(moved, "meta.json"), dumps_doc(m))
+        selftest_expect("the next poll" in sh("publish", SELFTEST, moved, want=1), "publish refuses a run scored on another oracle")
+        extra = os.path.join(tmp, "extra")
+        shutil.copytree(art, extra)
+        write_text(os.path.join(extra, "evil.sh"), "#!/bin/sh\n")
+        selftest_expect("unexpected file" in sh("publish", SELFTEST, extra, want=1), "publish refuses an unexpected file")
+        badrow = os.path.join(tmp, "badrow")
+        shutil.copytree(art, badrow)
+        with open(os.path.join(badrow, "rows.jsonl"), "a", encoding="utf-8") as f:
+            f.write(dumps(dict(failed_row("NOT-A-CASE", "crash"))) + "\n")
+        selftest_expect("invalid rows" in sh("publish", SELFTEST, badrow, want=1), "publish refuses a row for an unknown id")
+        repo_meta = os.path.join(tmp, "repometa")
+        shutil.copytree(art, repo_meta)
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, repo="https://example.invalid/x")))
+        selftest_expect("repo is" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses another repository")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, adapter_sha256="1" * 64)))
+        selftest_expect("another adapter" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses another adapter")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, impl_sha256="1" * 64)))
+        selftest_expect("another scripts/impl" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses another scripts/impl")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, verify_sha256="1" * 64)))
+        selftest_expect("another scripts/verify" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses another scripts/verify")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, verify_sha256="not-a-digest")))
+        selftest_expect("bad verify_sha256" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses a malformed verify_sha256")
+        write_text(os.path.join(repo_meta, "meta.json"),
+                   dumps_doc(dict(meta, limits=dict(meta["limits"], timeout_s=meta["limits"]["timeout_s"] + 1))))
+        selftest_expect("other limits" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses other limits")
+        for lim, what in ((dict(meta["limits"], bogus_s=3), "an unexpected key"),
+                          (dict(meta["limits"], jobs=3), "a known key it does not record"),
+                          ({"timeout_s": meta["limits"]["timeout_s"]}, "a missing key")):
+            write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, limits=lim)))
+            got = sh("publish", SELFTEST, repo_meta, want=1)
+            selftest_expect("recorded the limits" in got and "Traceback" not in got,
+                            "publish refuses limits with %s cleanly" % what)
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, corpus_sha256="0" * 64)))
+        selftest_expect("another corpus" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses another corpus")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, only="^S-")))
+        selftest_expect("exactly the keys" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses a partial run")
+        write_text(os.path.join(repo_meta, "meta.json"), dumps_doc(dict(meta, version="1.0\r<!-- x")))
+        selftest_expect("printable" in sh("publish", SELFTEST, repo_meta, want=1), "publish refuses a version with a control character")
+        selftest_expect("dispatched for" in sh("publish", SELFTEST, art, "--commit", "0" * 40, want=1),
+                        "publish refuses an artifact of another commit than --commit")
+        sh("publish", SELFTEST, art, "--commit", up_commit)
+        selftest_expect(True, "publish accepts an artifact of the --commit it names")
+        evil = dict(meta, version="x](https://example.invalid) <img src=y> `a|b`")
+        selftest_expect("| version | `` x](https://example.invalid) <img src=y> `a\\|b` `` |"
+                        in page_section(SELFTEST, evil, summary, oracle_info(repo)),
+                        "the version from upstream is a code span in the page")
+        git("checkout", "-q", "-b", "side", cwd=repo, env=genv)
+        selftest_expect("checkout of main" in sh("publish", SELFTEST, art, want=1), "publish refuses outside main")
+        git("checkout", "-q", "main", cwd=repo, env=genv)
+
+        print("selftest: push")
+        hook = os.path.join(origin, "hooks", "pre-receive")
+        write_text(hook, "#!/bin/sh\necho refused by policy >&2\nexit 1\n")
+        os.chmod(hook, 0o755)
+        selftest_expect("not retrying" in sh("publish", SELFTEST, art, "--push", want=1),
+                        "a push refused while main has not moved is final (exit 1, not 75)")
+        os.remove(hook)
+        sh("publish", SELFTEST, art, "--push")
+        selftest_expect(git("rev-parse", "main", cwd=origin) == git("rev-parse", "HEAD", cwd=repo), "publish --push lands on main")
+        selftest_expect("nothing to do" in sh("publish", SELFTEST, art, "--push"), "publishing the same result again does nothing")
+        other = os.path.join(tmp, "other")
+        git("clone", "-q", origin, other, cwd=tmp, env=genv)
+        write_text(os.path.join(other, "NOTE"), "moved on\n")
+        for args in (["add", "NOTE"], ["commit", "-q", "-m", "elsewhere"], ["push", "-q", "origin", "main"]):
+            git(*args, cwd=other, env=genv)
+        # A result that changes the tree (another commit date), pushed from a stale main, loses the race.
+        stale = os.path.join(tmp, "stale")
+        shutil.copytree(art, stale)
+        write_text(os.path.join(stale, "meta.json"), dumps_doc(dict(meta, commit_date="2026-01-03T00:00:00+00:00")))
+        sh("publish", SELFTEST, stale, "--push", want=EX_TEMPFAIL)
+        selftest_expect(True, "a push that lost the race exits 75")
+
+        print("selftest: page and poll")
+        sh("page", SELFTEST, "--check")
+        selftest_expect(True, "page --check agrees with the published section")
+        key1 = poll_key(SELFTEST, up_commit, "a" * 64, corp, repo)
+        selftest_expect(RE_KEY.match(key1) and key1 != poll_key(SELFTEST, up_commit, "b" * 64, corp, repo)
+                        and key1 != poll_key(SELFTEST, "0" * 40, "a" * 64, corp, repo)
+                        and key1 != poll_key(SELFTEST, up_commit, "a" * 64, "c" * 64, repo),
+                        "the poll key covers commit, corpus and oracle")
+
+        print("selftest: corpus identity")
+        clone = os.path.join(tmp, "clone")
+        git("clone", "-q", "--depth", "1", "file://" + repo, clone, cwd=tmp, env=genv)
+        selftest_expect(corpus_identity(clone) == corp, "a shallow clone has the same corpus identity")
+
+        def commit_in(where, rel, text, msg):
+            write_text(os.path.join(where, rel), text)
+            for args in (["add", rel], ["commit", "-q", "-m", msg]):
+                git(*args, cwd=where, env=genv)
+
+        commit_in(clone, "NOTE", "elsewhere\n", "not the corpus")
+        selftest_expect(corpus_identity(clone) == corp and poll_key(SELFTEST, up_commit, "a" * 64, corpus_identity(clone), clone)
+                        == key1, "a commit outside the corpus keeps the corpus identity and the poll key")
+        case_file = os.path.join("sets", "selftest", "basic", "cases", "S-accept", "README")
+        write_text(os.path.join(clone, case_file), "a new file in a case\n")
+        dirty = corpus_identity(clone)
+        selftest_expect(dirty != corp, "an uncommitted change under sets/ changes the corpus identity")
+        git("add", case_file, cwd=clone, env=genv)
+        git("commit", "-q", "-m", "case", cwd=clone, env=genv)
+        c_case = corpus_identity(clone)
+        selftest_expect(c_case not in (corp, dirty)
+                        and poll_key(SELFTEST, up_commit, "a" * 64, c_case, clone) != key1,
+                        "a committed change to a case file changes the corpus identity and the poll key")
+        commit_in(clone, os.path.join("libs", "Lib", "Lib.tla"), "---- MODULE Lib ----\n====\n", "support module")
+        selftest_expect(corpus_identity(clone) not in (corp, c_case), "a change to a support module in libs/ changes it")
+        got = subprocess.run([sys.executable, os.path.join(clone, "scripts", "impl"), "publish", SELFTEST, art],
+                             cwd=clone, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=genv)
+        selftest_expect(got.returncode == 1 and b"another corpus" in got.stdout,
+                        "publish refuses a run whose corpus files differ from main's though the oracle is the same")
+        print("selftest: poll decisions")
+        now = datetime.datetime(2026, 1, 2, 12, 0, 0, tzinfo=datetime.timezone.utc)
+
+        def run_(key, status, conclusion, minutes_ago, nm=SELFTEST):
+            t = (now - datetime.timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            return {"id": 1, "display_title": "impl %s %s key %s" % (nm, up_commit, key), "status": status,
+                    "conclusion": conclusion, "created_at": t, "html_url": "u"}
+
+        cases_ = [
+            ([], "dispatch"),
+            ([run_(key1, "completed", "success", 300)], "wait"),
+            ([run_(key1, "in_progress", None, 300)], "wait"),
+            ([run_(key1, "completed", "failure", 300), run_(key1, "completed", "failure", 200)], "wait"),
+            ([run_(key1, "completed", "failure", 300)], "dispatch"),
+            ([run_("f" * 16, "completed", "success", 30)], "wait"),
+            ([run_("f" * 16, "completed", "success", 61)], "dispatch"),
+            ([run_("f" * 16, "completed", "success", 54)], "wait"),
+            ([run_("f" * 16, "completed", "success", 57)], "dispatch"),
+            ([run_("f" * 16, "in_progress", None, 57)], "dispatch"),
+            ([run_("f" * 16, "completed", "success", 30, nm="other")], "dispatch"),
+        ]
+        for runs_, want in cases_:
+            got = decide(SELFTEST, key1, runs_, now)[0]
+            selftest_expect(got == want, "poll: %s -> %s" % (
+                ", ".join("%s %s %dm" % (r["status"], r["conclusion"], (now - parse_time(r["created_at"])).seconds // 60)
+                          for r in runs_) or "no runs", want))
+
+        print("selftest: extra-files")
+        own = ["%s/%s/%s" % (IMPL_DIR, SELFTEST, fn) for fn in ("adapter.py", "build.sh", "fake.py")]
+        selftest_expect(adapter_files(SELFTEST, repo) == own and poll_key(SELFTEST, up_commit, "a" * 64, corp, repo) == key1,
+                        "with no extra-files the adapter is its directory alone, as before")
+        d0 = files_digest(own, repo)
+        listed = os.path.join(repo, "tools", "extra")
+        for rel, text in (("a.txt", "a\n"), ("sub/b.txt", "b\n"), ("__pycache__/x.pyc", "x"), ("c.pyc", "c"),
+                          ("target/release/out", "o\n")):
+            os.makedirs(os.path.dirname(os.path.join(listed, rel)), exist_ok=True)
+            write_text(os.path.join(listed, rel), text)
+        write_text(os.path.join(repo, "NOTES.txt"), "n\n")
+        extra_list = os.path.join(repo, IMPL_DIR, SELFTEST, EXTRA_FILES)
+        header = "# Copyright 2026 Christopher O'Connell\n# SPDX-License-Identifier: Apache-2.0\n#\n# selftest\n\n"
+        write_text(extra_list, header + "tools/extra/   # a directory\nNOTES.txt\n")
+        want_files = sorted(own + ["%s/%s/%s" % (IMPL_DIR, SELFTEST, EXTRA_FILES), "NOTES.txt", "tools/extra/a.txt",
+                                   "tools/extra/sub/b.txt"])
+        selftest_expect(adapter_files(SELFTEST, repo) == want_files,
+                        "extra-files adds every file of its paths, sorted, without bytecode or target/")
+        d1 = files_digest(adapter_files(SELFTEST, repo), repo)
+        key2 = poll_key(SELFTEST, up_commit, "a" * 64, corp, repo)
+        selftest_expect(d1 != d0 and key2 != key1, "extra-files changes the adapter digest and the poll key")
+        write_text(os.path.join(listed, "sub", "b.txt"), "b changed\n")
+        d2 = files_digest(adapter_files(SELFTEST, repo), repo)
+        selftest_expect(d2 != d1 and poll_key(SELFTEST, up_commit, "a" * 64, corp, repo) != key2,
+                        "a change to a listed file changes the digest and the poll key")
+        write_text(os.path.join(listed, "target", "release", "more"), "m\n")
+        os.makedirs(os.path.join(listed, "sub", "__pycache__"))
+        write_text(os.path.join(listed, "sub", "__pycache__", "y.pyc"), "y")
+        selftest_expect(files_digest(adapter_files(SELFTEST, repo), repo) == d2, "build output does not change the digest")
+        selftest_expect("another adapter" in sh("publish", SELFTEST, art, want=1),
+                        "publish refuses a run whose extra files differ from main's")
+        os.makedirs(os.path.join(repo, IMPL_DIR, "other"))
+        write_text(os.path.join(repo, IMPL_DIR, "other", "adapter.py"), "")
+        outside = os.path.join(tmp, "outside")
+        os.makedirs(outside)
+        write_text(os.path.join(outside, "f"), "f\n")
+        os.symlink(outside, os.path.join(repo, "tools", "escape"))
+        os.symlink("../expected", os.path.join(repo, "tools", "to-expected"))
+        bad_paths = ["/etc/passwd", "../outside", "tools/../NOTES.txt", "./NOTES.txt", "tools//extra", "results",
+                     "expected/oracle.jsonl", ".git", ".git/config", "implementations/other", "implementations",
+                     "tools/missing", "tools/escape", "tools/escape/f", "tools/to-expected"]
+        for bp in bad_paths:
+            write_text(extra_list, header + bp + "\n")
+            try:
+                adapter_files(SELFTEST, repo)
+                refused = False
+            except ExtraFilesError:
+                refused = True
+            selftest_expect(refused, "extra-files refuses %s" % bp)
+        os.symlink(os.path.join(outside, "f"), os.path.join(listed, "link-out"))
+        write_text(extra_list, header + "tools/extra\n")
+        try:
+            adapter_files(SELFTEST, repo)
+            refused = False
+        except ExtraFilesError:
+            refused = True
+        selftest_expect(refused, "extra-files refuses a directory holding a symbolic link out of the repository")
+        os.remove(os.path.join(listed, "link-out"))
+        d3 = files_digest(adapter_files(SELFTEST, repo), repo)
+        for area in ("expected/oracle.jsonl", "results/%s/meta.json" % SELFTEST, ".work/artifact/rows.jsonl",
+                     ".git/config", "implementations/other/adapter.py"):
+            if not os.path.exists(os.path.join(repo, area)):
+                os.makedirs(os.path.dirname(os.path.join(repo, area)), exist_ok=True)
+                write_text(os.path.join(repo, area), "x\n")
+            link = os.path.join(listed, "sub", "link-in")
+            os.symlink(os.path.relpath(os.path.join(repo, area), os.path.dirname(link)), link)
+            try:
+                adapter_files(SELFTEST, repo)
+                refused = False
+            except ExtraFilesError:
+                refused = True
+            os.remove(link)
+            selftest_expect(refused, "extra-files refuses a listed directory holding a symbolic link to %s" % area)
+        for bp in (".work", ".work/artifact"):
+            write_text(extra_list, header + bp + "\n")
+            try:
+                adapter_files(SELFTEST, repo)
+                refused = False
+            except ExtraFilesError:
+                refused = True
+            selftest_expect(refused, "extra-files refuses %s" % bp)
+        write_text(extra_list, header + "tools/extra\n")
+        selftest_expect(files_digest(adapter_files(SELFTEST, repo), repo) == d3,
+                        "with the links gone the digest is as before")
+        write_text(extra_list, header + "tools/../NOTES.txt\n")
+        bad = sh("run", SELFTEST, build, os.path.join(tmp, "bad-extra"), want=1)
+        selftest_expect("'.' and '..'" in bad and not os.path.exists(os.path.join(tmp, "bad-extra", "rows.jsonl")),
+                        "run fails at once on a bad extra-files")
+        selftest_expect("'.' and '..'" in sh("build", SELFTEST, up, os.path.join(tmp, "bad-build"), want=1),
+                        "build fails at once on a bad extra-files")
+        os.remove(extra_list)
+        selftest_expect(adapter_files(SELFTEST, repo) == own and files_digest(own, repo) == d0,
+                        "removing extra-files restores the adapter digest")
+
+        print("selftest: poll workflow paths")
+        selftest_expect(uncovered_poll_inputs(ROOT) == [],
+                        "%s's paths cover every extra-files path, key file, the corpus and the oracle" % POLL_WORKFLOW)
+        pats = read_poll_paths(ROOT)
+        missing = uncovered_poll_inputs(ROOT, [p for p in pats if p != "cmd/compare/**"])
+        selftest_expect(missing and all(m.startswith("cmd/compare/") for m in missing),
+                        "a paths filter missing an extra-files path is caught")
+        selftest_expect(filter_regex("implementations/*").match("implementations/x")
+                        and not filter_regex("implementations/*").match("implementations/x/y")
+                        and filter_regex("sets/**").match("sets/a/b/c") and not filter_regex("scripts/impl").match("scripts/implx"),
+                        "the filter patterns read as GitHub does: * stops at /, ** does not")
+
+        print("selftest: no expected output yet")
+        # A new repository has no expected/oracle.jsonl until the oracle workflow publishes one.
+        empty = os.path.join(tmp, "no-oracle")
+        git("clone", "-q", "file://" + repo, empty, cwd=tmp, env=genv)
+        git("rm", "-q", ORACLE, cwd=empty, env=genv)
+        git("commit", "-q", "-m", "no expected output", cwd=empty, env=genv)
+
+        def sh_empty(*args):
+            p = subprocess.run([sys.executable, os.path.join(empty, "scripts", "impl")] + list(args), cwd=empty,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=genv)
+            return p.returncode, p.stdout.decode()
+
+        rc, got = sh_empty("poll", "--dry-run")
+        selftest_expect(rc == 0 and "no expected output yet" in got and "Traceback" not in got and "dispatch:" not in got,
+                        "poll without expected output says so, dispatches nothing and exits 0")
+        for what, args in (("page", ["page", SELFTEST]), ("publish", ["publish", SELFTEST, art]),
+                           ("score", ["score", os.path.join(out1, "rows.jsonl"), os.path.join(tmp, "no-oracle-score")]),
+                           ("run", ["run", SELFTEST, build, os.path.join(tmp, "no-oracle-run")])):
+            rc, got = sh_empty(*args)
+            selftest_expect(rc == 1 and "no expected output yet" in got and "Traceback" not in got,
+                            "%s without expected output fails with one line, not a traceback" % what)
+        selftest_expect(not os.path.exists(os.path.join(tmp, "no-oracle-run", "rows.jsonl")),
+                        "run without expected output fails before running any case")
+        print("selftest: passed")
+        return 0
+    except AssertionError as e:
+        print("selftest: FAILED: %s" % e, file=sys.stderr)
+        return 1
+    finally:
+        if not a.keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+        else:
+            print("selftest: kept %s" % tmp)
+
+
+# ---------------------------------------------------------------------------------------
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+    sub.required = True
+    p = sub.add_parser("poll", help="dispatch implementations.yml where a run is due")
+    p.add_argument("--dry-run", action="store_true")
+    p.set_defaults(func=cmd_poll)
+    p = sub.add_parser("toolchain", help="fetch the pinned Rust and print shell exports")
+    p.add_argument("--check", action="store_true", help="only check that it is installed")
+    p.set_defaults(func=cmd_toolchain)
+    p = sub.add_parser("build", help="build an implementation from a checkout")
+    p.add_argument("name")
+    p.add_argument("checkout")
+    p.add_argument("out")
+    p.set_defaults(func=cmd_build)
+    p = sub.add_parser("run", help="run an implementation over the corpus")
+    p.add_argument("name")
+    p.add_argument("build")
+    p.add_argument("out")
+    p.add_argument("--jobs", type=int, help="at most this many cases at once (default: the CPU count)")
+    p.add_argument("--timeout", type=int, help="seconds per case, instead of limits.conf (for trying things locally)")
+    p.add_argument("--only", help="only case ids matching this regular expression (for trying things; publish refuses it)")
+    p.add_argument("--work", help="directory for the private copy of the corpus")
+    p.set_defaults(func=cmd_run)
+    p = sub.add_parser("score", help="score rows against expected/oracle.jsonl")
+    p.add_argument("rows")
+    p.add_argument("out")
+    p.set_defaults(func=cmd_score)
+    p = sub.add_parser("publish", help="validate an artifact, re-score it and commit the results")
+    p.add_argument("name")
+    p.add_argument("artifact")
+    p.add_argument("--push", action="store_true", help="push to origin main (otherwise a dry run)")
+    p.add_argument("--commit", help="refuse an artifact whose meta.json names another upstream commit")
+    p.set_defaults(func=cmd_publish)
+    p = sub.add_parser("page", help="regenerate the generated section of docs/results-<name>.md")
+    p.add_argument("name")
+    p.add_argument("--check", action="store_true", help="fail if the section is out of date")
+    p.set_defaults(func=cmd_page)
+    p = sub.add_parser("selftest", help="exercise run, score and publish with a fixture adapter")
+    p.add_argument("--keep", action="store_true", help="keep the temporary repository")
+    p.set_defaults(func=cmd_selftest)
+    a = ap.parse_args()
+    return a.func(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

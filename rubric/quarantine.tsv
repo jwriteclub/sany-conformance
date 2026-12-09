@@ -1,0 +1,12 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Cases scripts/oracle skips, with the reason. Only for a case that cannot give a
+# deterministic answer under the rubric (for example one that hangs). Changed only by
+# pull request; every entry shows in the oracle as status=quarantined.
+#
+# <id> applies to every jar; <id>@<full tlaplus commit> only to jars built from that commit
+# (jar.json's tlaplus_commit), for a case that hangs on one build and not on the others.
+#
+# id	reason
+E-552036d75b98@eb3ff99d167cc3216b4e9f6f822c112aba9597c5	v1.7.0 hangs: pcal.Validator runs on every parse and pcal.trans.removeTabs expands each tab by string concatenation, quadratic in the line length (268435454 tabs); v1.7.1 rewrote it and parses the case in seconds

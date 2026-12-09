@@ -1,0 +1,14 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# The toolchain implementations are built with (scripts/impl toolchain, implementations.yml).
+# Changing a line here changes every poll key, so every implementation is built and run again.
+#
+# rust: the standalone tarball from static.rust-lang.org, checked by sha256 and installed with
+#   its install.sh (rustc, cargo, rust-std); no rustup, so a rust-toolchain.toml upstream is
+#   ignored. The hash is the one in the tarball's .sha256 file.
+# go: the version actions/setup-go installs (seeded in the kci003-fc runner image).
+#
+# name	kind	value	url
+rust	sha256	0b9af2dbe8d25733adcaac2da452fbe3e43cf4300255102d20d4d1c2e386935d	https://static.rust-lang.org/dist/rust-1.100.1-x86_64-unknown-linux-gnu.tar.gz
+go	version	1.26.10	-

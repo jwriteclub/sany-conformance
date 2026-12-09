@@ -3,7 +3,7 @@
 
 # Semantic error corpus
 
-121 cases, kept whole: this set's reason for being here is that it is upstream's.
+122 cases, kept whole: this set's reason for being here is that it is upstream's.
 
 **What it is.** One spec per error or warning code, with the code in the file name.
 
@@ -13,6 +13,6 @@
 
 **How to regenerate.** `scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, which rewrites these cases byte for byte.
 
-**Recorded output.** 1 crash, counted as reject, 7 accept, 113 reject.
+**Recorded output.** 1 crash, counted as reject, 7 accept, 114 reject.
 
 Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules, with library modules as links into `libs/`; `LICENSE.md`.

@@ -81,7 +81,7 @@ func rescoreResults(repo, in, out, stage string, deep bool) error {
 			c.Sany = n
 		}
 		if no3d && c.Prudence.Class == ClassSemantic {
-			text, err := os.ReadFile(filepath.Join(c.Dir, c.Root))
+			text, err := os.ReadFile(filepath.Join(c.Dir, sanyRootFile(c.Root))) // the file prudence read (lookupRoot)
 			if err != nil {
 				return err
 			}

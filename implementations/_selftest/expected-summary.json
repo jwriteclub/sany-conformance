@@ -1,0 +1,25 @@
+{
+ "disagreements": {
+  "class": 1,
+  "crash": 2,
+  "no-answer": 0,
+  "position": 1,
+  "sany-accepts-impl-rejects": 1,
+  "sany-rejects-impl-accepts": 1,
+  "timeout": 1
+ },
+ "excluded": {
+  "generated": 1,
+  "no_oracle_row": 1,
+  "sany_crash": 1
+ },
+ "logical": {
+  "agree": 5,
+  "pct": "41.67"
+ },
+ "scored": 12,
+ "verdict": {
+  "agree": 7,
+  "pct": "58.33"
+ }
+}

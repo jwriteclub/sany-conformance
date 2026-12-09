@@ -1,0 +1,6 @@
+
+---- MODULE Test ----
+THEOREM ASSUME NEW CONSTANT @
+        PROVE TRUE
+====
+

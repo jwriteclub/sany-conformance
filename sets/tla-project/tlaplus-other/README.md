@@ -3,7 +3,7 @@
 
 # Other modules in the TLA+ tools repository
 
-296 cases, kept whole: this set's reason for being here is that it is upstream's.
+297 cases, kept whole: this set's reason for being here is that it is upstream's.
 
 **What it is.** Every other `.tla` file in tlaplus/tlaplus: `general`, the toolbox, tlatools' spec, source and test resources, and helper modules of the error corpus.
 
@@ -13,6 +13,6 @@
 
 **How to regenerate.** `scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, which rewrites these cases byte for byte.
 
-**Recorded output.** 259 accept, 37 reject.
+**Recorded output.** 260 accept, 37 reject.
 
 Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules, with library modules as links into `libs/`; `LICENSE.md`.

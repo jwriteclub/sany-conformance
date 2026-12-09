@@ -12,6 +12,7 @@
 //	casemap grammar         grammar elements: totals, and what could not be mapped
 //	casemap select          recompute the selection and every case's why
 //	casemap prove           show that the selection reaches what the whole suite reaches
+//	casemap import          regroup the measurement's index into the committed copy
 package main
 
 import (
@@ -27,7 +28,7 @@ func fatalf(format string, args ...any) {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: casemap [-root dir] case|who|sources|grammar|select|prove ...")
+	fmt.Fprintln(os.Stderr, "usage: casemap [-root dir] case|who|sources|grammar|select|prove|import ...")
 	os.Exit(2)
 }
 
@@ -49,10 +50,6 @@ func main() {
 		err = cmdImport(p, args)
 	case "select":
 		err = cmdSelect(p, args)
-	case "variant-check":
-		err = cmdVariantCheck(p, args)
-	case "variant-apply":
-		err = cmdVariantApply(p, args)
 	case "prove":
 		err = cmdProve(p, args)
 	case "case":

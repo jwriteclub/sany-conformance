@@ -9,6 +9,12 @@
 #   scripts/setup release      the two published jars, checked against their pinned hashes
 #   scripts/setup reference    build tlaplus at the pinned commit
 #
+# Release assets can move. v1.8.0 was re-cut on 2026-12-03 and its asset re-uploaded, so the
+# hash pinned here changed. The oracle pipeline builds v1.8.0 and later from source
+# (scripts/build-jar). Older releases use release assets pinned by SHA-256 in
+# upstream/targets.tsv. A jar is named by its class digest (scripts/classdigest). See
+# docs/pipeline.md.
+#
 # The reference build's jar will not have the recorded SHA-256 unless the build date and
 # toolchain match: the jar's manifest holds the date. The class files are what matters,
 # and verify says which jar it ran.
@@ -38,7 +44,7 @@ get_release() { # tag sha256
 case "${1:-}" in
 release)
   get_release v1.7.4 936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
-  get_release v1.8.0 e20447644bfabd29d6bd0fc2c0eb1473fb301c1a0e4dfe1961938ce5a191edbf
+  get_release v1.8.0 05d7411488abe0abaa2a9f6c8cbb2a1cfa5003e25775b3b8e4c80999bb32f63e
   ;;
 reference)
   commit=$(awk '$1=="tlaplus"{print $3}' sources.lock)

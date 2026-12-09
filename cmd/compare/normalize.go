@@ -85,11 +85,17 @@ func Collapse(s string) string { return strings.TrimSpace(reSpace.ReplaceAllStri
 //     no position, just that one sentence (the "*** Errors" tail repeats it).
 //   - missing module ("Cannot find source file for module"): class missing-module,
 //     no position, just that one sentence (the "*** Errors" tail repeats it).
+//   - missing root file (rootNotFound: "Cannot find the specified file X." on a line of
+//     its own, and no "Parsing file" line): class missing-module, no position, just
+//     that one sentence. SANY prints it before parsing anything and exits 255.
 //   - semantic error: one diagnostic per distinct entry under "*** Errors: N" (see
 //     normalizeSemantic), in the module its location line names, at the entry's start
 //     "line L, col C", with the entry's text. Entries under "*** Warnings" are dropped.
 //   - otherwise ok. A crash is decided by the caller, from the exit status or stderr.
 func NormalizeSany(stdout string) Norm {
+	if msg, ok := rootNotFound(stdout); ok {
+		return Norm{Class: ClassMissing, Diags: []Diag{{Msg: msg}}}
+	}
 	if strings.Contains(stdout, "Circular dependency among") {
 		return withClass(normalizeSemantic(stdout), ClassCycle, stdout)
 	}
@@ -101,6 +107,28 @@ func NormalizeSany(stdout string) Norm {
 		return withClass(normalizeSemantic(stdout), ClassMissing, stdout)
 	}
 	return normalizeSemantic(stdout)
+}
+
+// reRootNotFound is the line SANY.java:768 (tla2sany/drivers, tlaplus 5073dc5) prints
+// when the root file named on its command line does not exist (rootfile.go).
+var reRootNotFound = regexp.MustCompile(`^Cannot find the specified file (.+)\.$`)
+
+// rootNotFound reads SANY's answer for a missing root file: the "Cannot find the
+// specified file X." line, whole, in an output that has no "Parsing file" line. SANY
+// prints that line only when its root-file lookup fails (SANY.java:766-769) and then
+// exits, so nothing was parsed. It returns the line, whitespace collapsed.
+func rootNotFound(stdout string) (string, bool) {
+	found := ""
+	for _, l := range strings.Split(stdout, "\n") {
+		l = strings.TrimRight(l, "\r")
+		if strings.HasPrefix(l, "Parsing file ") {
+			return "", false
+		}
+		if found == "" && reRootNotFound.MatchString(l) {
+			found = Collapse(l)
+		}
+	}
+	return found, found != ""
 }
 
 // withClass gives a module-acquisition failure (cycle, missing module) its class and every
