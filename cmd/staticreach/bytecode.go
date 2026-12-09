@@ -207,6 +207,9 @@ const (
 	EvConcat
 	// EvHandle is a method handle constant loaded with ldc.
 	EvHandle
+	// EvObjects is an invokedynamic through ObjectMethods, a record's toString,
+	// equals or hashCode: it reads the record's fields through getter handles.
+	EvObjects
 )
 
 // Event is one such site.
@@ -222,6 +225,14 @@ type Event struct {
 	Iface []string
 	// Args are the reference type arguments of a string concatenation.
 	Args []string
+	// Handles are the method handle arguments of an ObjectMethods bootstrap.
+	Handles []HandleRef
+}
+
+// HandleRef is a method handle constant: its kind and member.
+type HandleRef struct {
+	Kind uint8
+	Ref  MemberRef
 }
 
 // Events lists the method's sites in bytecode order.
@@ -300,6 +311,15 @@ func (c *Class) indyEvent(index uint16) (Event, error) {
 		for _, a := range args {
 			if n := descClass(a); n != "" {
 				ev.Args = append(ev.Args, n)
+			}
+		}
+		return ev, nil
+	case "java/lang/runtime/ObjectMethods.bootstrap":
+		// Static arguments: the record class, the names, then one getter per field.
+		ev := Event{Kind: EvObjects}
+		for _, a := range boot.Args {
+			if h := c.entry(a); h.tag == tagMethodHandle {
+				ev.Handles = append(ev.Handles, HandleRef{Kind: uint8(h.a), Ref: c.memberRef(h.b)})
 			}
 		}
 		return ev, nil

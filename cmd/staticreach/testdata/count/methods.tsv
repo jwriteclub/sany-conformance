@@ -1,0 +1,4 @@
+fx/Lib	classify	(I)I	23	19	10	8
+fx/Lib	debug	()Z	3	3	0	0
+fx/Lib	dump	(I)V	9	0	2	0
+fx/Lib	unused	(I)I	6	0	2	0

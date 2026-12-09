@@ -36,11 +36,16 @@ type Options struct {
 	Cuts      []Cut
 	// CutMethods are methods nothing may reach, by method ID.
 	CutMethods map[int]bool
-	Precision  Precision
+	// ArmCuts remove the sites in the basic block behind one branch arm.
+	ArmCuts   []ArmCut
+	Precision Precision
 	// Reflect maps a method to the class it initialises by reflection.
 	Reflect map[string]string
 	// NoCallbacks drops the JDK callback assumption. Unsound; only for measuring it.
 	NoCallbacks bool
+	// Escape gates the JDK callbacks of a class on a reference to it escaping to
+	// code outside the application (escape.go).
+	Escape bool
 }
 
 // Cut removes the sites on a range of source lines of one class.
@@ -76,6 +81,11 @@ type Result struct {
 	queue   []*Method
 	vcalls  map[string]*vcall
 	byClass map[string][]*vcall
+	// Escape is the escape gate's outcome; nil when the scope does not ask for it.
+	Escape *EscapeInfo
+	// gate is E while the gate applies, nil for plain RTA callbacks.
+	gate     map[string]string
+	withheld map[int]*Method
 }
 
 type vcall struct {
@@ -89,16 +99,27 @@ type vcall struct {
 
 // Analyse computes the fixed point. The reached set does not depend on the order
 // of the work list; the parent links come from a breadth first pass afterwards.
+// With Escape set, it iterates reach and the escape scan to their joint fixed point.
 func Analyse(w *World, o Options) *Result {
+	if o.Escape && !o.NoCallbacks {
+		return escapeFixpoint(w, o)
+	}
+	return analyse(w, o, nil)
+}
+
+// analyse is one reach pass; gate, when not nil, is the escaped set E.
+func analyse(w *World, o Options, gate map[string]string) *Result {
 	r := &Result{
 		W: w, Opts: o,
-		Reached: make([]bool, len(w.Methods)),
-		Inst:    map[string]bool{},
-		edges:   map[int][]int{},
-		edgeSet: map[uint64]bool{},
-		kinds:   map[uint64]EdgeKind{},
-		vcalls:  map[string]*vcall{},
-		byClass: map[string][]*vcall{},
+		Reached:  make([]bool, len(w.Methods)),
+		Inst:     map[string]bool{},
+		edges:    map[int][]int{},
+		edgeSet:  map[uint64]bool{},
+		kinds:    map[uint64]EdgeKind{},
+		vcalls:   map[string]*vcall{},
+		byClass:  map[string][]*vcall{},
+		gate:     gate,
+		withheld: map[int]*Method{},
 	}
 	for _, m := range o.Entries {
 		r.root(m)
@@ -165,6 +186,17 @@ func (r *Result) cutAway(m *Method, line int) bool {
 	return false
 }
 
+// cutAt says that a bytecode offset of a method lies in a block an arm cut removes.
+func (r *Result) cutAt(m *Method, off int) bool {
+	for i := range r.Opts.ArmCuts {
+		c := &r.Opts.ArmCuts[i]
+		if c.Method == m && off >= c.From && off < c.To {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Result) process(m *Method) {
 	r.initClass(m.ID, m.Class)
 	if t, ok := r.Opts.Reflect[m.Key()]; ok {
@@ -180,7 +212,7 @@ func (r *Result) process(m *Method) {
 	}
 	for i := range events {
 		ev := &events[i]
-		if r.cutAway(m, ev.Line) || dead[ev.Off] {
+		if r.cutAway(m, ev.Line) || r.cutAt(m, ev.Off) || dead[ev.Off] {
 			continue
 		}
 		switch ev.Kind {
@@ -201,6 +233,10 @@ func (r *Result) process(m *Method) {
 			r.instantiate(m.ID, r.W.LambdaClass(ev.Iface))
 		case EvHandle:
 			r.handle(m.ID, ev.HandleKind, ev.Ref, EdgeLambda)
+		case EvObjects:
+			for _, h := range ev.Handles {
+				r.handle(m.ID, h.Kind, h.Ref, EdgeLambda)
+			}
 		case EvConcat:
 			for _, t := range ev.Args {
 				r.virtual(m.ID, t, "toString:()Ljava/lang/String;")
@@ -355,7 +391,12 @@ func (r *Result) instantiate(from int, k *Class) {
 		return
 	}
 	if !r.Opts.NoCallbacks {
+		open := r.gate == nil || k.Lambda || r.escaped(k)
 		for _, t := range r.W.Callbacks(k) {
+			if !open && t.Sig() != "finalize:()V" {
+				r.withheld[t.ID] = t
+				continue
+			}
 			r.edge(from, t, EdgeCallback)
 		}
 	}
@@ -368,6 +409,26 @@ func (r *Result) instantiate(from int, k *Class) {
 			r.dispatch(v, k)
 		}
 	}
+}
+
+// escaped says that k or an ancestor of k is in the gate's escaped set.
+func (r *Result) escaped(k *Class) bool {
+	for _, a := range r.W.Ancestors(k) {
+		if _, ok := r.gate[a]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// withheldList is the callbacks the gate withheld, by method ID.
+func (r *Result) withheldList() []*Method {
+	out := make([]*Method, 0, len(r.withheld))
+	for _, m := range r.withheld {
+		out = append(out, m)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
 }
 
 // initClass reaches the static initialisers that JVMS 5.5 runs for a class: its

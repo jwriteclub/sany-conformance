@@ -86,6 +86,8 @@ type LineEntry struct {
 // Handler is one exception table row.
 type Handler struct {
 	Start, End, Target int
+	// Catch is the class caught, "" for any.
+	Catch string
 }
 
 // Method is a declared method. ID is set only for application methods.
@@ -98,9 +100,14 @@ type Method struct {
 	Handlers []Handler
 	Lines    []LineEntry
 	ID       int
+	// CodeOff is where Code starts in the class file.
+	CodeOff int
+	// MaxStack and MaxLocals are the Code attribute's.
+	MaxStack, MaxLocals int
 
-	insns  []Insn
-	events []Event
+	insns    []Insn
+	events   []Event
+	stackMap []byte // the StackMapTable attribute, unparsed
 }
 
 // Key names the method inside the whole world.
@@ -165,6 +172,7 @@ type Class struct {
 
 	cp         []cpEntry
 	bootstraps []Bootstrap
+	raw        []byte // the class file
 }
 
 // IsInterface says that the class is an interface.
@@ -270,7 +278,7 @@ func ParseClass(data []byte) (*Class, error) {
 			return nil, r.err
 		}
 	}
-	c := &Class{cp: cp, MethodBy: map[string]*Method{}, FieldBy: map[string]*Field{}}
+	c := &Class{cp: cp, raw: data, MethodBy: map[string]*Method{}, FieldBy: map[string]*Field{}}
 	c.Access = r.u2()
 	c.Name = c.className(r.u2())
 	if s := r.u2(); s != 0 {
@@ -300,6 +308,8 @@ func ParseClass(data []byte) (*Class, error) {
 				if err := c.parseCode(m, body); err != nil {
 					return nil, fmt.Errorf("%s: %w", m.Key(), err)
 				}
+				// max_stack, max_locals and code_length come before the code.
+				m.CodeOff = r.off - len(body) + 8
 			}
 		}
 		c.Methods = append(c.Methods, m)
@@ -337,17 +347,22 @@ func ParseClass(data []byte) (*Class, error) {
 
 func (c *Class) parseCode(m *Method, body []byte) error {
 	r := &reader{b: body}
-	r.u2() // max_stack
-	r.u2() // max_locals
+	m.MaxStack = int(r.u2())
+	m.MaxLocals = int(r.u2())
 	m.Code = r.bytes(int(r.u4()))
 	for n := int(r.u2()); n > 0; n-- {
 		h := Handler{Start: int(r.u2()), End: int(r.u2()), Target: int(r.u2())}
-		r.u2() // catch type
+		if ct := r.u2(); ct != 0 {
+			h.Catch = c.className(ct)
+		}
 		m.Handlers = append(m.Handlers, h)
 	}
 	for a := int(r.u2()); a > 0; a-- {
 		name := c.utf(r.u2())
 		attr := r.bytes(int(r.u4()))
+		if name == "StackMapTable" {
+			m.stackMap = attr
+		}
 		if name != "LineNumberTable" || attr == nil {
 			continue
 		}
@@ -360,6 +375,58 @@ func (c *Class) parseCode(m *Method, body []byte) error {
 		}
 	}
 	return r.err
+}
+
+// FrameOffsets lists the offsets that carry a stack map frame (JVMS 4.7.4).
+func (m *Method) FrameOffsets() ([]int, error) {
+	if m.stackMap == nil {
+		return nil, nil
+	}
+	r := &reader{b: m.stackMap}
+	vti := func() {
+		if t := r.u1(); t == 7 || t == 8 { // Object, Uninitialized
+			r.u2()
+		}
+	}
+	var out []int
+	off := -1
+	for n := int(r.u2()); n > 0 && r.err == nil; n-- {
+		t := int(r.u1())
+		var delta int
+		switch {
+		case t <= 63:
+			delta = t
+		case t <= 127:
+			delta = t - 64
+			vti()
+		case t == 247:
+			delta = int(r.u2())
+			vti()
+		case t >= 248 && t <= 251:
+			delta = int(r.u2())
+		case t >= 252 && t <= 254:
+			delta = int(r.u2())
+			for k := 0; k < t-251; k++ {
+				vti()
+			}
+		case t == 255:
+			delta = int(r.u2())
+			for k := int(r.u2()); k > 0; k-- {
+				vti()
+			}
+			for k := int(r.u2()); k > 0; k-- {
+				vti()
+			}
+		default:
+			return nil, fmt.Errorf("%s: stack map frame type %d", m.Key(), t)
+		}
+		off += delta + 1
+		out = append(out, off)
+	}
+	if r.err != nil {
+		return nil, fmt.Errorf("%s: %w", m.Key(), r.err)
+	}
+	return out, nil
 }
 
 func (c *Class) entry(i uint16) cpEntry {
