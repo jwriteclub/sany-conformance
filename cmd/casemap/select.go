@@ -22,7 +22,7 @@ import (
 // (error-code combination, SANY-vs-tlx disagreement signature, PIT mutant kill, Java
 // crash signature).
 //
-// The rule, Chris's: for each element upstream's sets do not reach, rarest first, keep
+// My rule: for each element upstream's sets do not reach, rarest first, keep
 // the smallest case reaching it, then drop what turned out redundant, largest first.
 // Plain greedy set cover does the opposite and keeps kitchen sinks.
 

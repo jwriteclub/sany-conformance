@@ -17,7 +17,7 @@ import (
 // queries read the committed copy and need nothing else.
 func cmdImport(p Paths, args []string) error {
 	fs := flag.NewFlagSet("import", flag.ExitOnError)
-	from := fs.String("from", "", "index.gob as cmd/casemap build wrote it")
+	from := fs.String("from", "", "the measurement's index.gob")
 	dump := fs.String("dump", "", "also write every case as JSON lines, with its directory there")
 	_ = fs.Parse(args)
 	f, err := os.Open(*from)

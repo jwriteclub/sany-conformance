@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Events of a parser patched by scripts/grammar-trace/patch.py. J and P are the
+ * Events of a parser patched by tools/grammar-trace/patch.py. J and P are the
  * two operands of a LOOKAHEAD decision, E is a syntax-error arm's
  * jj_consume_token(-1). A decision with no predicate only has J.
  */
