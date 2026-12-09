@@ -4,9 +4,9 @@
 """Measure what the Jazzer runs were fed, from the directories the runs used.
 
 One-time, for a maintainer holding the fuzz tree. Writes data/fuzz-seeds.tsv, one row per
-seed the runs were given, and data/fuzz-seed-sources.json, the totals LICENSE.md quotes.
+seed the runs were given, and data/fuzz-seed-sources.json, the totals sets/ours-mechanical/fuzz-jazzer/LICENSE.md quotes.
 
-usage: fuzz_seeds.py --repo R --cases cases.json --fuzz .tools/climb/fuzz.noindex --baseline B
+usage: fuzz_seeds.py --repo R --cases cases.json --fuzz DIR --baseline B
 """
 import argparse
 import collections

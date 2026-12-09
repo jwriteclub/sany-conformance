@@ -16,7 +16,7 @@ Measured from the directories the runs used, not assumed. `data/fuzz-seeds.tsv` 
 | `CommunityModules` | MIT | 2 | 6 | `../../../licences/CommunityModules/LICENSE` |
 | `Examples` | MIT | 24 | 28 | `../../../licences/Examples/LICENSE.md` |
 | `Examples/specifications/KeyValueStore` | BSD-2-Clause | 0 | 1 | `../../../licences/Examples/specifications/KeyValueStore/LICENSE` |
-| our own model specs | Apache-2.0 | 146 | | `../../../LICENSE` |
+| my own model specs | Apache-2.0 | 146 | | `../../../LICENSE` |
 | `rfcs` | MIT | 97 | 1 | `../../../licences/rfcs/LICENSE` |
 | `tlaplus` | MIT | 174 | 155 | `../../../licences/tlaplus/LICENSE` |
 | `tlaplus/general/performance/PaxosMadeSimple` | MIT | 1 | 0 | `../../../licences/tlaplus/general/performance/PaxosMadeSimple/LICENSE.md` |
@@ -28,4 +28,4 @@ Measured from the directories the runs used, not assumed. `data/fuzz-seeds.tsv` 
 
 **Also fed to it:** the dictionary `../../../data/fuzz-dictionary.txt`, generated from `tla+.jj` in tlaplus/tlaplus (MIT); 1576 earlier kept outputs (1235 of this set, 340 model specs, 1 inspection); 1322 model replies that got near a target; and up to 3000 of its own earlier units. `CommunityModules` (MIT) and tlapm's `library` (BSD-2-Clause) were on the library path, and `../../../libs/` holds them with their licences.
 
-**Nothing else.** No seed comes from tlx's `corpus/external`, and none of those 7822 files mentions PaxosStore. Model specs are ours, written from prompts that carried corpus text.
+**Nothing else.** No seed comes from tlx's `corpus/external`, and none of those 7822 files mentions PaxosStore. Model specs are mine, written from prompts that carried corpus text.

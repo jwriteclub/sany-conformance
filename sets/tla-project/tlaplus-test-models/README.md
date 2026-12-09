@@ -3,7 +3,7 @@
 
 # TLC test models
 
-670 cases, kept whole: this set's reason for being here is that it is upstream's.
+691 cases, kept whole: this set's reason for being here is that it is upstream's.
 
 **What it is.** Modules under `test-model`. 12 are fixtures of SANY tests; the rest exist for TLC's tests and SANY only happens to read them.
 
@@ -13,6 +13,6 @@
 
 **How to regenerate.** `scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, which rewrites these cases byte for byte.
 
-**Recorded output.** 637 accept, 33 reject.
+**Recorded output.** 657 accept, 34 reject.
 
 Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules, with library modules as links into `libs/`; `LICENSE.md`.

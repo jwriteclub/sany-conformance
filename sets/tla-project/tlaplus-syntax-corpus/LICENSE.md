@@ -7,4 +7,4 @@ A reading of the files at the pinned commits. It is not legal advice; `LICENCES.
 
 | licence | file | cases, here and in deep-cuts |
 |---|---|---:|
-| MIT | `../../../licences/tlaplus/LICENSE` | 355 |
+| MIT | `../../../licences/tlaplus/LICENSE` | 398 |

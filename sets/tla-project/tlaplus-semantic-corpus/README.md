@@ -3,7 +3,7 @@
 
 # Semantic corpus
 
-27 cases, kept whole: this set's reason for being here is that it is upstream's.
+29 cases, kept whole: this set's reason for being here is that it is upstream's.
 
 **What it is.** Specs upstream's semantic tests expect to pass with no errors or warnings.
 
@@ -13,6 +13,6 @@
 
 **How to regenerate.** `scripts/regenerate` clones `sources.lock` and runs `cmd/extract`, which rewrites these cases byte for byte.
 
-**Recorded output.** 26 accept, 1 reject.
+**Recorded output.** 28 accept, 1 reject.
 
 Files: `manifest.jsonl`, one row per case, the first line the environment it was recorded in; `cases/<id>/`, the root module and its support modules, with library modules as links into `libs/`; `LICENSE.md`.
