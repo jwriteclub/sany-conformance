@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+"""Dispatch the oracle workflow for every target that has no oracle under the current inputs.
+
+The targets are the lines of upstream/targets.tsv plus the current tip of tlaplus master.
+A target's key is a hash of the target and of every file that decides its oracle: the
+rubric, the recorder and the manifests (which hold every case file's hash). The oracle
+workflow puts the key in its run name; a target is dispatched when no run with its key is
+queued, running or successful. A key that has failed twice is reported and not retried.
+A queued or running oracle run whose key is no longer any target's key is cancelled: its
+inputs have moved on, so publish would refuse it.
+
+    scripts/poll [--dry-run]
+
+Needs GITHUB_TOKEN (actions: write) and GITHUB_REPOSITORY, as a workflow provides.
+"""
+import argparse
+import glob
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+UPSTREAM = "https://github.com/tlaplus/tlaplus.git"
+INPUT_FILES = ["scripts/oracle", "scripts/verify", "scripts/build-jar", "scripts/get-jar", "scripts/classdigest",
+               "scripts/coverage", "tools/harness/LogicalProbe.java", ".github/workflows/oracle.yml", ".github/workflows/coverage.yml"]
+INPUT_TREES = ["cmd/staticreach"]
+SHARDS = "6"
+RUN_KEY = re.compile(r"^oracle .* key ([0-9a-f]{16})$")
+
+
+def load_oracle():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("sany_oracle", os.path.join(HERE, "oracle"))
+    spec = importlib.util.spec_from_loader("sany_oracle", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def inputs_digest():
+    """The recorder, the rubric and the corpus's identity (not its recorded output, which
+    publishing rewrites)."""
+    files = INPUT_FILES + sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "rubric", "*")))
+    for t in INPUT_TREES:
+        # Tests and their fixtures decide no recorded value; changing them must not re-record.
+        files += sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, t, "**", "*"), recursive=True)
+                        if os.path.isfile(p) and not p.endswith("_test.go") and "/testdata/" not in p)
+    h = hashlib.sha256()
+    for rel in files:
+        with open(os.path.join(ROOT, rel), "rb") as f:
+            h.update(("%s %s\n" % (hashlib.sha256(f.read()).hexdigest(), rel)).encode())
+    h.update(("corpus %s\n" % load_oracle().corpus_identity(ROOT)).encode())
+    return h.hexdigest()
+
+
+def targets():
+    out = []
+    with open(os.path.join(ROOT, "upstream", "targets.tsv"), encoding="utf-8") as f:
+        for line in f:
+            if not line.strip() or line.startswith("#"):
+                continue
+            label, commit, url, sha = line.rstrip("\n").split("\t")
+            out.append({"label": label, "commit": commit, "jar_url": "" if url == "-" else url, "jar_sha256": "" if sha == "-" else sha})
+    if os.environ.get("POLL_NO_MASTER"):
+        return out
+    head = subprocess.run(["git", "ls-remote", UPSTREAM, "refs/heads/master"], stdout=subprocess.PIPE, check=True).stdout.decode().split()
+    if head and head[0] not in {t["commit"] for t in out}:
+        out.append({"label": "master", "commit": head[0], "jar_url": "", "jar_sha256": ""})
+    return out
+
+
+def latest():
+    with open(os.path.join(ROOT, "upstream", "latest"), encoding="utf-8") as f:
+        lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    return lines[0] if len(lines) == 1 else None
+
+
+def key_of(t, digest, publish, latest_label):
+    """Where a target is published (main or its release branch) is part of its key, so moving
+    upstream/latest records both the old and the new latest again."""
+    text = "%s %s %s %s %s %s" % (t["label"], t["commit"], t["jar_url"], t["jar_sha256"], digest, "publish" if publish else "record")
+    if t["label"] == latest_label:
+        text += " main"
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def api(method, path, body=None):
+    req = urllib.request.Request("https://api.github.com" + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                                          "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"})
+    with urllib.request.urlopen(req) as r:
+        data = r.read()
+    return json.loads(data) if data else None
+
+
+def runs(repo):
+    out, page = [], 1
+    while page <= 10:
+        got = api("GET", "/repos/%s/actions/workflows/oracle.yml/runs?per_page=100&page=%d" % (repo, page))
+        out += got.get("workflow_runs", [])
+        if len(got.get("workflow_runs", [])) < 100:
+            break
+        page += 1
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    publish = os.environ.get("POLL_PUBLISH") == "1"
+    digest = inputs_digest()
+    latest_label = latest()
+    print("inputs digest %s" % digest)
+    existing = runs(repo) if not a.dry_run else []
+    current = set()
+    # The headline target (upstream/latest) first, then master, then the rest: runners take
+    # queued jobs roughly first come, so after a re-key the headline number lands first.
+    order = sorted(targets(), key=lambda t: (t["label"] != latest_label, t["label"] != "master"))
+    for t in order:
+        pub = publish and t["label"] != "master"
+        key = key_of(t, digest, pub, latest_label)
+        current.add(key)
+        mine = [r for r in existing if ("key " + key) in (r.get("name") or r.get("display_title") or "")]
+        live = [r for r in mine if r["status"] != "completed"]
+        good = [r for r in mine if r.get("conclusion") == "success"]
+        failed = [r for r in mine if r["status"] == "completed" and r.get("conclusion") not in ("success", "cancelled")]
+        if good or live:
+            print("%-20s %s key %s: %s" % (t["label"], t["commit"][:12], key, "recorded" if good else "running"))
+            continue
+        if len(failed) >= 2:
+            print("%-20s %s key %s: failed %d times, not retrying (%s)" % (t["label"], t["commit"][:12], key, len(failed), failed[0]["html_url"]))
+            continue
+        print("%-20s %s key %s: dispatch" % (t["label"], t["commit"][:12], key))
+        if not a.dry_run:
+            api("POST", "/repos/%s/actions/workflows/oracle.yml/dispatches" % repo,
+                {"ref": "main", "inputs": {"commit": t["commit"], "label": t["label"], "shards": SHARDS,
+                                           "jar_url": t["jar_url"], "jar_sha256": t["jar_sha256"], "key": key,
+                                           "publish": "true" if pub else "false"}})
+    for r in stale_runs(existing, current):
+        print("cancel %s (stale key): %s" % (r["id"], r.get("display_title") or r.get("name")))
+        if not a.dry_run:
+            cancel(repo, r["id"])
+    return 0
+
+
+def cancel(repo, run_id):
+    """Cancel a run; a 409 (GitHub will not cancel it as it stands, e.g. a run waiting on its
+    concurrency group) falls back to force-cancel. A run that still will not go is reported, and
+    the next poll tries again."""
+    for verb in ("cancel", "force-cancel"):
+        try:
+            api("POST", "/repos/%s/actions/runs/%d/%s" % (repo, run_id, verb))
+            return
+        except urllib.error.HTTPError as e:
+            if e.code != 409:
+                raise
+            print("  %s %d: 409 %s" % (verb, run_id, e.read().decode(errors="replace")[:200]))
+
+
+def stale_runs(existing, current):
+    """Live oracle runs whose key no current target has."""
+    out = []
+    for r in existing:
+        m = RUN_KEY.match(r.get("display_title") or r.get("name") or "")
+        if m and r["status"] != "completed" and m.group(1) not in current:
+            out.append(r)
+    return out
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,279 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Record the SANY oracle for one tlaplus commit with the rubric in rubric/, and compare it
+# with the oracle this commit of the corpus records. Dispatched by poll.yml or by hand.
+# Heavy jobs run on the self-hosted microVM pool; only workflow_dispatch reaches them.
+name: oracle
+run-name: oracle ${{ inputs.label }} ${{ inputs.commit }} key ${{ inputs.key }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: full tlaplus commit id
+        required: true
+      label:
+        description: what this commit is (a release tag, a rolling tag, or master)
+        required: true
+        default: master
+      shards:
+        description: shards (cases are split by a hash of their id)
+        required: true
+        default: "6"
+      jar_url:
+        description: use this release asset instead of building (older releases)
+        required: false
+        default: ""
+      jar_sha256:
+        description: the release asset's SHA-256 (required with jar_url)
+        required: false
+        default: ""
+      key:
+        description: scripts/poll's key for this target and these inputs (for its bookkeeping)
+        required: false
+        default: manual
+      publish:
+        description: publish the oracle (scripts/publish) when it is recorded
+        required: false
+        default: "false"
+permissions:
+  contents: read
+concurrency:
+  group: oracle-${{ inputs.commit }}-${{ inputs.shards }}
+  cancel-in-progress: false
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+jobs:
+  build:
+    runs-on: kci003-fc
+    timeout-minutes: 60
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - name: jar
+        env:
+          COMMIT: ${{ inputs.commit }}
+          JAR_URL: ${{ inputs.jar_url }}
+          JAR_SHA256: ${{ inputs.jar_sha256 }}
+        run: scripts/get-jar "$COMMIT" "$JAR_URL" "$JAR_SHA256" .work/jar
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        continue-on-error: true
+        with:
+          go-version: 1.23.4
+          cache: false
+      - name: adapter jars
+        # The gates of the adapters (docs/adapters/): ntk-recompute, lexer-dead-arms,
+        # and the gate group intraproc-dead-arms (redundant-int-retest, assert-disabled,
+        # null-after-deref, param-facts, return-facts and field-facts in one jar): for each,
+        # the stock jar with its rewrite, to be recorded beside
+        # the stock jar. Only for a jar coverage supports, and absent when the adapter does
+        # not apply to this build. A failure here leaves no adapter jar and so no gate; it
+        # never fails the oracle.
+        continue-on-error: true
+        run: |
+          eval "$(scripts/toolchain)"
+          go build -o .work/staticreach ./cmd/staticreach
+          rc=0; scripts/coverage api-check --jar .work/jar/tla2tools.jar || rc=$?
+          [ "$rc" -le 1 ]
+          if [ "$rc" -eq 0 ]; then
+            failed=0
+            for adapter in ntk-recompute lexer-dead-arms intraproc-dead-arms; do
+              scripts/coverage rewrite --jar .work/jar/tla2tools.jar --staticreach .work/staticreach \
+                --adapter "$adapter" --out ".work/jar/$adapter" || { rm -rf ".work/jar/$adapter"; failed=1; }
+            done
+            [ "$failed" -eq 0 ]
+          fi
+      - id: plan
+        env:
+          SHARDS: ${{ inputs.shards }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          printf '%s' "$LABEL" | grep -Eq '^[A-Za-z0-9._-]{1,64}$' || { echo "bad label" >&2; exit 1; }
+          case "$SHARDS" in ''|*[!0-9]*) echo "bad shards" >&2; exit 1 ;; esac
+          [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 32 ]
+          echo "shards=$(python3 -c "import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))" "$SHARDS")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jar
+          path: .work/jar/
+          retention-days: 7
+  shard:
+    needs: build
+    runs-on: kci003-fc
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jar
+          path: .work/jar
+      - name: record
+        env:
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+        run: |
+          eval "$(scripts/toolchain)"
+          scripts/oracle record --jar .work/jar/tla2tools.jar --java "$JAVA_HOME/bin/java" \
+            --shard "$SHARD" --jobs "$(nproc)" --out .work/shard
+      - name: record the adapter jars
+        # A failure here fails that adapter's gate (the merge finds an incomplete set), not
+        # the oracle and not the other adapter's gate.
+        continue-on-error: true
+        env:
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+        run: |
+          eval "$(scripts/toolchain)"
+          failed=0
+          for adapter in ntk-recompute lexer-dead-arms intraproc-dead-arms; do
+            if [ -f ".work/jar/$adapter/tla2tools.jar" ]; then
+              scripts/oracle record --jar ".work/jar/$adapter/tla2tools.jar" --java "$JAVA_HOME/bin/java" \
+                --shard "$SHARD" --jobs "$(nproc)" --out ".work/gate-shard/$adapter" || { rm -rf ".work/gate-shard/$adapter"; failed=1; }
+            fi
+          done
+          [ "$failed" -eq 0 ]
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shard-${{ matrix.shard }}
+          path: .work/shard/
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-ntk-recompute-${{ matrix.shard }}
+          path: .work/gate-shard/ntk-recompute/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-lexer-dead-arms-${{ matrix.shard }}
+          path: .work/gate-shard/lexer-dead-arms/
+          if-no-files-found: ignore
+          retention-days: 7
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gate-intraproc-dead-arms-${{ matrix.shard }}
+          path: .work/gate-shard/intraproc-dead-arms/
+          if-no-files-found: ignore
+          retention-days: 7
+  merge:
+    needs: shard
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: shard-*
+          path: .work/shards
+      - continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gate-*
+          path: .work/gate-shards
+      - name: merge and compare
+        env:
+          LABEL: ${{ inputs.label }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          scripts/oracle merge --out .work/result .work/shards/shard-*
+          scripts/oracle expected --out .work/result/corpus-expected.jsonl
+          for tier in logical cli shape; do
+            scripts/oracle diff .work/result/corpus-expected.jsonl .work/result/oracle.jsonl --tier "$tier" \
+              --report ".work/result/diff-$tier.tsv" --summary ".work/result/diff-$tier.json" || true
+          done
+          scripts/oracle summary --label "$LABEL" --commit "$COMMIT" .work/result >> "$GITHUB_STEP_SUMMARY"
+          # The gates of the adapters: for each, the oracle of the rewritten jar
+          # must be the stock oracle, byte for byte. Without a complete recording there is
+          # no gate record, and the coverage count then reports the adapter as not applied.
+          for adapter in ntk-recompute lexer-dead-arms intraproc-dead-arms; do
+            if ls -d .work/gate-shards/gate-"$adapter"-* >/dev/null 2>&1 &&
+              scripts/oracle merge --out ".work/gate/$adapter" .work/gate-shards/gate-"$adapter"-*; then
+              echo >> "$GITHUB_STEP_SUMMARY"
+              scripts/coverage gate --adapter "$adapter" --stock .work/result --rewritten ".work/gate/$adapter" \
+                --out .work/result/gate.json >> "$GITHUB_STEP_SUMMARY" || echo "gate $adapter: not recorded" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: oracle-${{ inputs.label }}-${{ inputs.commit }}
+          path: .work/result/
+          retention-days: 90
+  coverage:
+    # After the merge: the count reads the gate record from the oracle's result. It runs
+    # whatever became of the oracle; without a gate record no adapter applies.
+    needs: merge
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/coverage.yml
+    with:
+      gate: oracle-${{ inputs.label }}-${{ inputs.commit }}
+      commit: ${{ inputs.commit }}
+      label: ${{ inputs.label }}
+      shards: ${{ inputs.shards }}
+      jar_url: ${{ inputs.jar_url }}
+      jar_sha256: ${{ inputs.jar_sha256 }}
+      key: ${{ inputs.key }}
+  publish:
+    needs: [merge, coverage]
+    if: inputs.publish == 'true'
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: oracle-${{ inputs.label }}-${{ inputs.commit }}
+          path: .work/result
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-${{ inputs.label }}-${{ inputs.commit }}
+          path: .work/coverage
+      - name: publish
+        env:
+          LABEL: ${{ inputs.label }}
+        # Publishes race only on main (VERSIONS.json); the push is atomic, so a lost race (exit 75) retries on a fresh main.
+        run: |
+          git config user.name "sany-conformance oracle"
+          git config user.email "oracle@users.noreply.github.com"
+          for attempt in $(seq 1 20); do
+            git fetch -q --prune --prune-tags origin '+refs/heads/*:refs/remotes/origin/*' '+refs/tags/*:refs/tags/*'
+            git checkout -q -B main origin/main
+            rc=0; scripts/publish --label "$LABEL" --result .work/result --coverage .work/coverage --push || rc=$?
+            if [ "$rc" -eq 0 ]; then exit 0; fi
+            # 75: the push lost a race on main. Anything else (stale corpus, wrong jar) is final.
+            if [ "$rc" -ne 75 ]; then exit "$rc"; fi
+            sleep $((15 + RANDOM % 45))
+          done
+          exit 1

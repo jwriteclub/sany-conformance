@@ -1,0 +1,269 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Measure the deterministic logical coverage of SANY (docs/coverage.md, "Logical coverage
+# (v1)") for one tlaplus commit with the rubric in rubric/. Called by oracle.yml for every
+# target, or dispatched by hand. Heavy jobs run on the self-hosted microVM pool; only a call
+# or a dispatch reaches them. Pull requests that touch the measurement get the determinism
+# job on a light runner.
+name: coverage
+run-name: coverage ${{ inputs.label || 'determinism' }} ${{ inputs.commit || github.sha }} key ${{ inputs.key || 'pr' }}
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: full tlaplus commit id
+        required: true
+      label:
+        description: what this commit is (a release tag, a rolling tag, or master)
+        required: true
+        default: master
+      shards:
+        description: shards (cases are split by a hash of their id)
+        required: true
+        default: "6"
+      jar_url:
+        description: use this release asset instead of building (older releases)
+        required: false
+        default: ""
+      jar_sha256:
+        description: the release asset's SHA-256 (required with jar_url)
+        required: false
+        default: ""
+      key:
+        description: scripts/poll's key for this target and these inputs (for its bookkeeping)
+        required: false
+        default: manual
+      selftest:
+        description: also record the pinned sample three ways and require identical bytes
+        type: boolean
+        required: false
+        default: false
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: true
+      label:
+        type: string
+        required: true
+      shards:
+        type: string
+        required: true
+      jar_url:
+        type: string
+        required: false
+        default: ""
+      jar_sha256:
+        type: string
+        required: false
+        default: ""
+      key:
+        type: string
+        required: false
+        default: manual
+      selftest:
+        type: boolean
+        required: false
+        default: false
+      gate:
+        description: the artifact of this run that holds gate.json (the oracle's result); without it no adapter applies
+        type: string
+        required: false
+        default: ""
+  pull_request:
+    paths:
+      - tools/harness/**
+      - cmd/staticreach/**
+      - scripts/coverage
+      - rubric/**
+      - .github/workflows/coverage.yml
+permissions:
+  contents: read
+env:
+  LC_ALL: C.UTF-8
+  TZ: UTC
+  # The jar every determinism run measures: the corpus's pinned tlaplus commit.
+  PINNED_COMMIT: dc6a944429fe3e26104d38f9ff792d2d5d83f307
+jobs:
+  build:
+    if: inputs.commit != ''
+    runs-on: kci003-fc
+    timeout-minutes: 60
+    outputs:
+      supported: ${{ steps.prep.outputs.supported }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - name: jar
+        env:
+          COMMIT: ${{ inputs.commit }}
+          JAR_URL: ${{ inputs.jar_url }}
+          JAR_SHA256: ${{ inputs.jar_sha256 }}
+        run: scripts/get-jar "$COMMIT" "$JAR_URL" "$JAR_SHA256" .work/jar
+      - id: plan
+        env:
+          SHARDS: ${{ inputs.shards }}
+          LABEL: ${{ inputs.label }}
+        run: |
+          printf '%s' "$LABEL" | grep -Eq '^[A-Za-z0-9._-]{1,64}$' || { echo "bad label" >&2; exit 1; }
+          case "$SHARDS" in ''|*[!0-9]*) echo "bad shards" >&2; exit 1 ;; esac
+          [ "$SHARDS" -ge 1 ] && [ "$SHARDS" -le 32 ]
+          echo "shards=$(python3 -c "import json,sys; print(json.dumps(list(range(int(sys.argv[1])))))" "$SHARDS")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.23.4
+          cache: false
+      - name: staticreach
+        run: go build -o .work/staticreach ./cmd/staticreach
+      - id: prep
+        run: |
+          eval "$(scripts/toolchain)"
+          scripts/coverage prepare --jar .work/jar/tla2tools.jar --out .work/prep --staticreach .work/staticreach | tee .work/prep.out
+          grep -E '^supported=(true|false)$' .work/prep.out >> "$GITHUB_OUTPUT"
+      - name: graph
+        if: steps.prep.outputs.supported == 'true'
+        # Fails early if an entry or a cut does not resolve in this build.
+        run: |
+          eval "$(scripts/toolchain)"
+          .work/staticreach -classes .work/prep/classes -jdk "$JAVA_HOME" -scopes cmd/staticreach/scopes.conf \
+            -out .work/prep/graph -graph-scopes logical graph
+          rm -rf .work/prep/classes
+      - if: steps.prep.outputs.supported == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prep
+          path: .work/prep/
+          retention-days: 7
+      - if: steps.prep.outputs.supported != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ inputs.label }}-${{ inputs.commit }}
+          path: .work/prep/coverage.json
+          retention-days: 90
+      - if: steps.prep.outputs.supported != 'true'
+        env:
+          LABEL: ${{ inputs.label }}
+          COMMIT: ${{ inputs.commit }}
+        run: scripts/coverage summary --label "$LABEL" --commit "$COMMIT" .work/prep >> "$GITHUB_STEP_SUMMARY"
+  shard:
+    needs: build
+    if: needs.build.outputs.supported == 'true'
+    runs-on: kci003-fc
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: ${{ fromJSON(needs.build.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prep
+          path: .work/prep
+      - name: record
+        env:
+          SHARD: ${{ matrix.shard }}/${{ inputs.shards }}
+        run: |
+          eval "$(scripts/toolchain)"
+          scripts/coverage record --prep .work/prep --java "$JAVA_HOME/bin/java" \
+            --shard "$SHARD" --jobs "$(nproc)" --out .work/shard
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cshard-${{ matrix.shard }}
+          path: .work/shard/
+          retention-days: 7
+  merge:
+    needs: [build, shard]
+    if: needs.build.outputs.supported == 'true'
+    # Not the light runner: BranchProbes needs the pinned JDK.
+    runs-on: kci003-fc
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prep
+          path: .work/prep
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: cshard-*
+          path: .work/shards
+      - if: inputs.gate != ''
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.gate }}
+          path: .work/oracle
+      - name: merge and count
+        env:
+          LABEL: ${{ inputs.label }}
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          eval "$(scripts/toolchain)"
+          chmod +x .work/prep/staticreach
+          gate=""
+          if [ -f .work/oracle/gate.json ]; then gate="--gate .work/oracle/gate.json"; fi
+          scripts/coverage merge --prep .work/prep --java "$JAVA_HOME/bin/java" --out .work/result $gate .work/shards/cshard-*
+          scripts/coverage summary --label "$LABEL" --commit "$COMMIT" .work/result >> "$GITHUB_STEP_SUMMARY"
+          rm -rf .work/result/meta-in.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ inputs.label }}-${{ inputs.commit }}
+          path: .work/result/
+          retention-days: 90
+  determinism:
+    # On a pull request that touches the measurement, or when asked: the pinned sample,
+    # recorded three ways, must give byte-identical outputs.
+    if: github.event_name == 'pull_request' || inputs.selftest
+    runs-on: ${{ fromJSON(vars.LIGHT_RUNS_ON || '"ubuntu-24.04"') }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .work/toolchain/dl
+          key: toolchain-${{ hashFiles('rubric/toolchain.lock') }}
+      - name: toolchain
+        run: scripts/toolchain
+      - name: jar
+        run: scripts/get-jar "$PINNED_COMMIT" "" "" .work/jar
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: 1.23.4
+          cache: false
+      - name: selftest
+        run: |
+          eval "$(scripts/toolchain)"
+          go build -o .work/staticreach ./cmd/staticreach
+          go vet ./... && go test ./...
+          scripts/coverage prepare --jar .work/jar/tla2tools.jar --out .work/prep --staticreach .work/staticreach
+          scripts/coverage selftest --prep .work/prep --java "$JAVA_HOME/bin/java" --work .work/selftest | tee -a "$GITHUB_STEP_SUMMARY"

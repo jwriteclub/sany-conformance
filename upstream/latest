@@ -1,0 +1,6 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# The label in upstream/targets.tsv whose oracle main carries. Changed by pull request when
+# upstream tags a new release.
+v1.8.0

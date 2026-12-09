@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+"""Publish a recorded oracle as a commit and an immutable tag. Mechanical: the same oracle
+and corpus give the same commit tree, and an unchanged tree publishes nothing.
+
+    scripts/publish --label L --result DIR [--push]
+
+DIR is a merged oracle (scripts/oracle merge): oracle.jsonl, diagnostics.jsonl.gz, meta.json.
+
+Where it goes:
+  - the label named in upstream/latest: branch main;
+  - any other label in upstream/targets.tsv: branch release/<label>;
+  - master and anything else: refused (tracking runs are not published).
+
+The commit's tree is main's corpus with every manifest's expected output replaced by the
+oracle (in the form scripts/verify compares), each manifest header's reference replaced by
+the oracle's provenance, and expected/oracle.jsonl and expected/meta.json added. A row keeps
+its harness column only if the oracle's tlaplus commit is the one the harness was recorded
+at (manifest header harness_tlaplus_commit, default the original reference); otherwise the
+column is dropped and the header says so. The tag is oracle/<label>-<commit7>/r<N>, N one
+more than the highest existing for that label and commit, and only if the tree differs from
+the tree that tag points at. main's VERSIONS.json maps every published label to its latest
+tag. Nothing is force-pushed and no tag is ever moved.
+"""
+import argparse
+import gzip
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+HARNESS_COMMIT_DEFAULT = "dc6a944429fe3e26104d38f9ff792d2d5d83f307"
+MANIFEST = "manifest.jsonl"
+CORPUS_DIRS = ("sets", "deep-cuts")
+
+
+def load_oracle():
+    import importlib.machinery
+    import importlib.util
+    loader = importlib.machinery.SourceFileLoader("sany_oracle", os.path.join(HERE, "oracle"))
+    spec = importlib.util.spec_from_loader("sany_oracle", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+def git(*args, cwd=ROOT, check=True, capture=True):
+    p = subprocess.run(["git"] + list(args), cwd=cwd, stdout=subprocess.PIPE if capture else None, check=check)
+    return p.stdout.decode().strip() if capture else ""
+
+
+def read_targets():
+    out = {}
+    with open(os.path.join(ROOT, "upstream", "targets.tsv"), encoding="utf-8") as f:
+        for line in f:
+            if line.strip() and not line.startswith("#"):
+                label, commit = line.split("\t")[:2]
+                out[label] = commit
+    return out
+
+
+def read_latest():
+    with open(os.path.join(ROOT, "upstream", "latest"), encoding="utf-8") as f:
+        lines = [l.strip() for l in f if l.strip() and not l.startswith("#")]
+    if len(lines) != 1:
+        sys.exit("publish: upstream/latest must name exactly one label")
+    return lines[0]
+
+
+def dumps_row(obj):
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False)
+
+
+def expected_from(row, diag):
+    """A manifest's expected value (scripts/verify's form) from an oracle row and its raw output."""
+    e = {k: row.get(k) for k in ("status", "verdict", "stage", "first_position", "exit_plain", "exit_error_codes")}
+    if e["exit_error_codes"] is None:
+        del e["exit_error_codes"]
+    for key in ("stdout", "stderr"):
+        if key in diag:
+            e[key] = diag[key]
+        elif key + "_base64" in diag:
+            e[key + "_base64"] = diag[key + "_base64"]
+        else:
+            e[key] = ""
+    if row.get("status") == "crash":
+        e["crash"] = {"kind": row.get("crash_kind"), "exception": row.get("crash_exception"), "frame": row.get("crash_frame"),
+                      "line": diag.get("crash_line")}
+        e["crash_note"] = "counted as rejection at this stage"
+    return e
+
+
+def rewrite_manifests(tree, oracle, diags, meta, label):
+    commit = meta["jar"].get("tlaplus_commit")
+    changed = 0
+    paths = []
+    for top in CORPUS_DIRS:  # only the corpus: fixtures elsewhere (implementations/_selftest) carry manifests too
+        for dirpath, _, files in os.walk(os.path.join(tree, top)):
+            if MANIFEST in files:
+                paths.append(os.path.join(dirpath, MANIFEST))
+    for path in sorted(paths):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        head = json.loads(lines[0])
+        harness_commit = head.get("harness_tlaplus_commit", HARNESS_COMMIT_DEFAULT)
+        keep_harness = commit == harness_commit
+        head["harness_tlaplus_commit"] = harness_commit
+        head["reference"] = {
+            "label": label,
+            "tlaplus_commit": commit,
+            "jar": meta["jar"],
+            "jvm": meta["jvm"],
+            "jvm_flags": meta["jvm_flags"],
+            "env": meta["env"],
+            "isolated_tmp": True,
+            "rubric_version": meta["rubric_version"],
+            "oracle_sha256": meta["oracle_sha256"],
+            "command": "java %s -cp tla2tools.jar tla2sany.SANY <root file>" % " ".join(meta["jvm_flags"]),
+            "verdict_command": ("java %s -cp tla2tools.jar tla2sany.SANY -error-codes <root file>" % " ".join(meta["jvm_flags"]))
+            if meta.get("error_codes_switch") else None,
+        }
+        head["expected_comes_from"] = ("stock SANY at the reference's tlaplus commit, recorded by scripts/oracle under rubric/ "
+                                       "(the command in reference.command, in a private copy of the case, with its own "
+                                       "java.io.tmpdir). Paths are mapped: $CASE is the case directory, $TMP java.io.tmpdir, "
+                                       "$JAR the jar. expected/oracle.jsonl is the canonical form.")
+        if not keep_harness:
+            head["harness_column"] = ("not recorded for this tlaplus commit: harness.* was recorded at %s and is dropped for "
+                                      "other commits" % harness_commit)
+        out = [json.dumps(head, sort_keys=True, ensure_ascii=False)]
+        for line in lines[1:]:
+            row = json.loads(line)
+            o = oracle.get(row["id"])
+            if o is None:
+                sys.exit("publish: %s is in %s but not in the oracle" % (row["id"], path))
+            if o.get("status") == "quarantined":
+                row["expected"] = {"status": "quarantined", "reason": o.get("reason")}
+            else:
+                row["expected"] = expected_from(o, diags.get(row["id"], {}))
+            if not keep_harness:
+                row.pop("harness", None)
+            out.append(dumps_row(row))
+        body = "\n".join(out) + "\n"
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
+        if body != old:
+            changed += 1
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(body)
+    return changed
+
+
+def next_tag(label, commit):
+    prefix = "oracle/%s-%s/r" % (label, commit[:7])
+    ns = []
+    for t in git("tag", "--list", prefix + "*").splitlines():
+        m = re.fullmatch(re.escape(prefix) + r"(\d+)", t)
+        if m:
+            ns.append(int(m.group(1)))
+    return prefix, max(ns) if ns else 0
+
+
+EX_TEMPFAIL = 75  # sysexits.h: the push lost a race; every other failure is final
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--label", required=True)
+    ap.add_argument("--result", required=True)
+    ap.add_argument("--coverage", help="a coverage result (scripts/coverage merge, or an unsupported coverage.json) to publish with the oracle")
+    ap.add_argument("--push", action="store_true")
+    a = ap.parse_args()
+    result = os.path.abspath(a.result)
+    targets, latest = read_targets(), read_latest()
+    if a.label not in targets:
+        sys.exit("publish: %s is not a target in upstream/targets.tsv; not published" % a.label)
+    with open(os.path.join(result, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    commit = meta["jar"].get("tlaplus_commit")
+    if commit != targets[a.label]:
+        sys.exit("publish: the oracle is for %s, but %s is %s" % (commit, a.label, targets[a.label]))
+    main_head = git("rev-parse", "HEAD")
+    identity = load_oracle().corpus_identity(ROOT)
+    if meta.get("corpus_identity") != identity:
+        sys.exit("publish: the oracle was recorded on a different corpus (identity %s, this checkout %s); record again"
+                 % (meta.get("corpus_identity"), identity))
+    oracle = {}
+    with open(os.path.join(result, "oracle.jsonl"), encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            oracle[r["id"]] = r
+    diags = {}
+    with gzip.open(os.path.join(result, "diagnostics.jsonl.gz"), "rt", encoding="utf-8") as f:
+        for line in f:
+            r = json.loads(line)
+            diags[r["id"]] = r
+    branch = "main" if a.label == latest else "release/" + a.label
+    work = tempfile.mkdtemp(prefix="publish-")
+    tree_dir = os.path.join(work, "tree")
+    try:
+        git("worktree", "add", "--detach", tree_dir, main_head)
+        changed = rewrite_manifests(tree_dir, oracle, diags, meta, a.label)
+        os.makedirs(os.path.join(tree_dir, "expected"), exist_ok=True)
+        shutil.copyfile(os.path.join(result, "oracle.jsonl"), os.path.join(tree_dir, "expected", "oracle.jsonl"))
+        shutil.copyfile(os.path.join(result, "meta.json"), os.path.join(tree_dir, "expected", "meta.json"))
+        for name in ("coverage.json", "misses.tsv", "exclusions.tsv"):
+            dst = os.path.join(tree_dir, "expected", name)
+            if os.path.exists(dst):
+                os.remove(dst)
+        if a.coverage:
+            cov_json = os.path.join(a.coverage, "coverage.json")
+            with open(cov_json, encoding="utf-8") as f:
+                cov = json.load(f)
+            if cov.get("jar", {}).get("class_digest") != meta["jar"].get("class_digest"):
+                sys.exit("publish: the coverage was measured on another jar than the oracle")
+            if cov.get("status") == "ok" and cov.get("corpus_identity") != meta.get("corpus_identity"):
+                sys.exit("publish: the coverage was measured on another corpus than the oracle")
+            for ad in cov.get("adapters", []):
+                # An applied adapter rests on its gate: it must be this oracle's.
+                if ad["status"] == "applied" and (ad.get("gate") or {}).get("stock_oracle_sha256") != meta["oracle_sha256"]:
+                    sys.exit("publish: adapter %s was gated against another oracle than the one being published" % ad["id"])
+            shutil.copyfile(cov_json, os.path.join(tree_dir, "expected", "coverage.json"))
+            for name in ("misses.tsv", "exclusions.tsv"):
+                if os.path.exists(os.path.join(a.coverage, name)):
+                    shutil.copyfile(os.path.join(a.coverage, name), os.path.join(tree_dir, "expected", name))
+        if branch != "main" and os.path.exists(os.path.join(tree_dir, "VERSIONS.json")):
+            os.remove(os.path.join(tree_dir, "VERSIONS.json"))  # the index lives on main only
+        git("add", "-A", ".", cwd=tree_dir)
+        tree = git("write-tree", cwd=tree_dir)
+        prefix, n = next_tag(a.label, commit)
+        if n and git("rev-parse", "%s%d^{tree}" % (prefix, n)) == tree:
+            print("publish: %s%d already has this tree; nothing to do" % (prefix, n))
+            return 0
+        parent = git("rev-parse", "--verify", "-q", "refs/remotes/origin/" + branch, check=False) if branch != "main" else main_head
+        parents = ["-p", parent] if parent else ["-p", main_head]
+        if parent and parent != main_head:
+            parents += ["-p", main_head]  # a release branch follows main's corpus
+        msg = ("Oracle %s (tlaplus %s), rubric %s\n\nRecorded by scripts/oracle on corpus %s: %d cases, %d quarantined, "
+               "oracle sha256 %s, class digest %s. %d manifests changed.\n"
+               % (a.label, commit[:12], meta["rubric_version"], main_head[:12], meta["cases"], meta["quarantined"],
+                  meta["oracle_sha256"], meta["jar"].get("class_digest"), changed))
+        env = dict(os.environ, GIT_AUTHOR_NAME="sany-conformance oracle", GIT_AUTHOR_EMAIL="oracle@users.noreply.github.com",
+                   GIT_COMMITTER_NAME="sany-conformance oracle", GIT_COMMITTER_EMAIL="oracle@users.noreply.github.com")
+        new = subprocess.run(["git", "commit-tree", tree] + parents + ["-m", msg], cwd=ROOT, env=env, stdout=subprocess.PIPE,
+                             check=True).stdout.decode().strip()
+        tag = "%s%d" % (prefix, n + 1)
+        subprocess.run(["git", "tag", "-a", tag, new, "-m", "Oracle %s at tlaplus %s, revision %d" % (a.label, commit, n + 1)],
+                       cwd=ROOT, env=env, check=True)
+        print("publish: %s -> %s, tag %s" % (branch, new, tag))
+        # VERSIONS.json on main: label -> latest tag, branch, commit and digests.
+        if branch == "main":
+            versions_base = new
+        else:
+            versions_base = main_head
+        git("worktree", "remove", "--force", tree_dir)
+        git("worktree", "add", "--detach", tree_dir, versions_base)
+        vpath = os.path.join(tree_dir, "VERSIONS.json")
+        doc = {"latest": latest, "versions": {}}
+        if os.path.exists(vpath):
+            with open(vpath, encoding="utf-8") as f:
+                doc["versions"] = json.load(f).get("versions", {})
+        entry = {"tlaplus_commit": commit, "branch": branch, "tag": tag,
+                 "oracle_sha256": meta["oracle_sha256"], "class_digest": meta["jar"].get("class_digest"),
+                 "rubric_version": meta["rubric_version"]}
+        if a.coverage:
+            with open(os.path.join(a.coverage, "coverage.json"), encoding="utf-8") as f:
+                cov = json.load(f)
+            entry["coverage"] = {"status": cov.get("status"), "coverage_version": cov.get("coverage_version")}
+            if cov.get("status") == "ok":
+                entry["coverage"]["headline"] = cov.get("headline")
+                # The adapters (docs/adapters/): what applied, each gate, and the figure
+                # they give. The headline above is never one of them.
+                if "adapters" in cov:
+                    entry["coverage"]["adapters"] = [{"id": ad["id"], "status": ad["status"],
+                                                      "gate": ad.get("gate", {}).get("result")} for ad in cov["adapters"]]
+                    entry["coverage"]["simplified"] = {c: cov["simplified"][c] for c in ("handwritten", "generated", "all")}
+        doc["versions"][a.label] = entry
+        with open(vpath, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(doc, sort_keys=True, indent=1) + "\n")
+        git("add", "VERSIONS.json", cwd=tree_dir)
+        vtree = git("write-tree", cwd=tree_dir)
+        main_new = versions_base
+        if vtree != git("rev-parse", versions_base + "^{tree}"):
+            main_new = subprocess.run(["git", "commit-tree", vtree, "-p", versions_base, "-m",
+                                       "VERSIONS.json: %s is %s" % (a.label, tag)], cwd=ROOT, env=env,
+                                      stdout=subprocess.PIPE, check=True).stdout.decode().strip()
+        if a.push:
+            refs = [tag]
+            if branch != "main":
+                refs.append("%s:refs/heads/%s" % (new, branch))
+            refs.append("%s:refs/heads/main" % main_new)
+            # All or nothing: if main moved meanwhile, nothing lands and the caller retries.
+            # Only this failure is worth retrying; it alone exits EX_TEMPFAIL.
+            if subprocess.run(["git", "push", "--atomic", "origin"] + refs, cwd=ROOT).returncode != 0:
+                print("publish: push rejected; retry on a fresh main", file=sys.stderr)
+                return EX_TEMPFAIL
+        else:
+            subprocess.run(["git", "tag", "-d", tag], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+            print("publish: dry run; would push %s, %s and main=%s" % (tag, branch, main_new))
+        return 0
+    finally:
+        subprocess.run(["git", "worktree", "remove", "--force", tree_dir], cwd=ROOT, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
