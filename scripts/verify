@@ -158,6 +158,82 @@ def stage_of(text):
     return stage
 
 
+SETUP_KEYS = ("generate", "mtime")
+GENERATE_CHUNK = 1 << 20
+
+
+def generate_file(path, spec, where):
+    """Write one generated file: its parts in order, each {"text": s} or {"repeat": s,
+    "count": n} (s as UTF-8, n times), then require the declared byte count and SHA-256."""
+    if os.path.lexists(path):
+        raise ValueError("setup generate would overwrite %s" % where)
+    h, size = hashlib.sha256(), 0
+    with open(path, "wb") as f:
+        for part in spec.get("parts") or []:
+            if set(part) == {"text"} and isinstance(part["text"], str):
+                data, count = part["text"].encode("utf-8"), 1
+            elif set(part) == {"repeat", "count"} and isinstance(part["repeat"], str) and part["repeat"] \
+                    and isinstance(part["count"], int) and part["count"] >= 0:
+                data, count = part["repeat"].encode("utf-8"), part["count"]
+            else:
+                raise ValueError("setup generate %s has a bad part %r" % (where, part))
+            per = max(1, GENERATE_CHUNK // len(data))
+            while count > 0:
+                n = min(count, per)
+                block = data * n
+                f.write(block)
+                h.update(block)
+                size += len(block)
+                count -= n
+    if size != spec.get("bytes") or h.hexdigest() != spec.get("sha256"):
+        raise ValueError("setup generate %s gave %d bytes, sha256 %s; declared %r, %r"
+                         % (where, size, h.hexdigest(), spec.get("bytes"), spec.get("sha256")))
+
+
+def apply_setup(case, run):
+    """Apply a case's declared setup to its private copy before SANY runs. A setup states
+    what a git checkout cannot hold:
+      {"generate": {"<path>": {"parts": [...], "bytes": n, "sha256": h}}}: files too large
+        to commit, written from a recipe and checked against their size and hash;
+      {"mtime": {"<path>": <seconds since 1970, may be negative>}}: file modification times.
+    Files are generated first, so a generated file can also be given a time. Anything else
+    is refused, so a case never runs half set up."""
+    setup = case.get("setup") or {}
+    unknown = sorted(set(setup) - set(SETUP_KEYS))
+    if unknown:
+        raise ValueError("unknown setup %s in %s" % (unknown, case["id"]))
+
+    def inside(rel, what):
+        path = os.path.normpath(os.path.join(run, rel))
+        if not path.startswith(os.path.normpath(run) + os.sep):
+            raise ValueError("setup %s names %r, outside %s" % (what, rel, case["id"]))
+        return path
+
+    for rel, spec in sorted((setup.get("generate") or {}).items()):
+        path = inside(rel, "generate")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        generate_file(path, spec, "%s:%s" % (case["id"], rel))
+    for rel, when in sorted((setup.get("mtime") or {}).items()):
+        path = inside(rel, "mtime")
+        if not os.path.isfile(path):
+            raise ValueError("setup mtime names %r, not a file of %s" % (rel, case["id"]))
+        if not isinstance(when, int):
+            raise ValueError("setup mtime for %r is not whole seconds" % rel)
+        os.utime(path, (when, when))
+
+
+def copy_case(case, run):
+    """The private copy SANY runs in: the case directory (absent when every file of the case
+    is generated), then its setup."""
+    if os.path.isdir(case["path"]):
+        shutil.copytree(case["path"], run)
+    elif (case.get("setup") or {}).get("generate"):
+        os.makedirs(run)
+    else:
+        raise ValueError("case directory %s is missing" % case["path"])
+    apply_setup(case, run)
+
+
 def encode_text(obj, key, data):
     try:
         obj[key] = data.decode("utf-8")
@@ -237,7 +313,7 @@ class Runner:
         d = self.next_dir()
         run = os.path.join(d, "case")
         try:
-            shutil.copytree(case["path"], run)
+            copy_case(case, run)
             libs = {}
             if self.libs_root and case.get("libs"):
                 libs = {n: os.path.join(self.libs_root, n) for n in case["libs"] if n != "std"}

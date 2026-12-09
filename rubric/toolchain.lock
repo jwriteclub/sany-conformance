@@ -1,0 +1,16 @@
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Every tool the oracle and coverage pipeline runs, pinned by hash. scripts/toolchain fetches
+# and checks them; nothing else downloads a tool. Changing a line here changes the rubric:
+# do it in a pull request, and bump rubric/VERSION.
+#
+# name	algorithm	hash	url
+jdk	sha256	8b9b611d917e3dfd8419d3566b5949226f69b052fed7e109c1368add1dfe8711	https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.21%2B9/OpenJDK17U-jdk_x64_linux_hotspot_17.0.21_9.tar.gz
+ant	sha512	d78427aff207592c024ff1552dc04f7b57065a195c42d398fcffe7a0145e8d00cd46786f5aa52e77ab0fdf81334f065eb8011eecd2b48f7228e97ff4cb20d16c	https://archive.apache.org/dist/ant/binaries/apache-ant-1.10.15-bin.tar.gz
+# JaCoCo 0.8.15 for scripts/coverage: the agent records probes; the Ant task jar is the unshaded
+# core (ASM at org.jacoco.asm) that BranchProbes compiles against; the CLI only cross-checks XML.
+# The agent and the analyser must be the same version: probe layout depends on it.
+jacoco-agent	sha256	fb5b0036a0899ea97edfa0fc2c7985b55f3f7c5695028163e5e60d4f3cf6075d	https://repo1.maven.org/maven2/org/jacoco/org.jacoco.agent/0.8.15/org.jacoco.agent-0.8.15-runtime.jar
+jacoco-ant	sha256	a09cffd62cbeae030e83d210389d98297a6a8fd00249f617f1660137bf29b4a8	https://repo1.maven.org/maven2/org/jacoco/org.jacoco.ant/0.8.15/org.jacoco.ant-0.8.15-nodeps.jar
+jacoco-cli	sha256	d2b74b20b415163c1f53261e7c5ef4445b788327094208ff821e0c2baf9bc8f1	https://repo1.maven.org/maven2/org/jacoco/org.jacoco.cli/0.8.15/org.jacoco.cli-0.8.15-nodeps.jar

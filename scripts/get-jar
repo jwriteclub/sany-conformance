@@ -1,0 +1,32 @@
+#!/bin/sh
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Put the tla2tools.jar for one tlaplus commit, and its jar.json, into DEST: built from
+# source by scripts/build-jar, or, for an older release, the release asset checked against
+# its SHA-256.
+#
+#   scripts/get-jar COMMIT "" "" DEST
+#   scripts/get-jar COMMIT https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar SHA256 DEST
+set -eu
+cd "$(dirname "$0")/.."
+commit=$1 url=$2 want=$3 dest=$4
+case "$commit" in *[!0-9a-f]* | "") echo "get-jar: bad commit" >&2; exit 2 ;; esac
+[ ${#commit} -eq 40 ] || { echo "get-jar: want a full commit id" >&2; exit 2; }
+mkdir -p "$dest"
+if [ -z "$url" ]; then
+  scripts/build-jar "$commit" >/dev/null
+  short=$(echo "$commit" | cut -c1-12)
+  cp ".work/jars/$short/tla2tools.jar" ".work/jars/$short/jar.json" "$dest/"
+else
+  case "$url" in
+  https://github.com/tlaplus/tlaplus/releases/download/*/tla2tools.jar) ;;
+  *) echo "get-jar: only tlaplus release assets" >&2; exit 2 ;;
+  esac
+  case "$want" in *[!0-9a-f]* | "") echo "get-jar: bad sha256" >&2; exit 2 ;; esac
+  curl -fsSL --retry 3 -o "$dest/tla2tools.jar" "$url"
+  got=$(sha256sum "$dest/tla2tools.jar" | cut -d' ' -f1)
+  [ "$got" = "$want" ] || { echo "get-jar: sha256 $got, want $want" >&2; rm -f "$dest/tla2tools.jar"; exit 1; }
+  python3 -I scripts/classdigest --commit "$commit" --source release "$dest/tla2tools.jar" > "$dest/jar.json"
+fi
+cat "$dest/jar.json"

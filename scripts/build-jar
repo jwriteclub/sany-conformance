@@ -1,0 +1,38 @@
+#!/bin/sh
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+#
+# Build tla2tools.jar from tlaplus/tlaplus at one commit, with the pinned toolchain, into
+# .work/jars/<sha12>/, and write jar.json beside it: the commit, the jar's SHA-256 and the
+# class digest (scripts/classdigest). The jar's own hash moves with the build date in its
+# manifest; the class digest is what identifies the SANY that was measured.
+#
+#   scripts/build-jar <full commit sha>
+set -eu
+cd "$(dirname "$0")/.."
+commit=${1:?usage: scripts/build-jar <full commit sha>}
+case "$commit" in
+*[!0-9a-f]* | "") echo "build-jar: want a full hex commit id" >&2; exit 2 ;;
+esac
+[ ${#commit} -eq 40 ] || { echo "build-jar: want all 40 hex digits" >&2; exit 2; }
+eval "$(scripts/toolchain)"
+short=$(echo "$commit" | cut -c1-12)
+src=.work/build/tlaplus-$short
+out=.work/jars/$short
+if [ ! -d "$src/.git" ] || [ "$(git -C "$src" rev-parse HEAD)" != "$commit" ]; then
+  rm -rf "$src"
+  mkdir -p "$src"
+  git -C "$src" init -q
+  git -C "$src" remote add origin https://github.com/tlaplus/tlaplus.git
+  git -C "$src" fetch -q --depth 1 origin "$commit"
+  git -C "$src" checkout -q FETCH_HEAD
+fi
+# The info target walks full history and fails on a shallow clone; its properties only
+# fill manifest attributes, so they are passed by hand.
+(cd "$src/tlatools/org.lamport.tlatools" &&
+  ant -q -f customBuild.xml -Dgit.branch=detached -Dgit.tag=none "-Dgit.revision=$commit" \
+    "-Dgit.shortRevision=$(echo "$commit" | cut -c1-7)" -Dgit.commitsCount=0 compile compile-test dist)
+mkdir -p "$out"
+cp "$src/tlatools/org.lamport.tlatools/dist/tla2tools.jar" "$out/tla2tools.jar"
+python3 -I scripts/classdigest --commit "$commit" --source build "$out/tla2tools.jar" > "$out/jar.json"
+cat "$out/jar.json"

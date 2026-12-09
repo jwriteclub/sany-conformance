@@ -1,0 +1,571 @@
+#!/usr/bin/env python3
+# Copyright 2026 Christopher O'Connell
+# SPDX-License-Identifier: Apache-2.0
+"""Record, merge and compare canonical SANY oracles. No judgement: the same jar, toolchain
+and corpus give byte-identical output.
+
+    scripts/oracle record --jar J --out DIR [--shard I/N] [--jobs N]
+    scripts/oracle merge --out DIR SHARD_DIR...
+    scripts/oracle expected --out FILE        the manifests' recorded output, canonicalised
+    scripts/oracle diff A.jsonl B.jsonl [--tier logical] [--report R.tsv] [--summary S.json]
+    scripts/oracle env-check [--java J]
+    scripts/oracle summary --label L --commit C RESULT_DIR    Markdown for a job summary
+
+record runs every case (or one shard of them) the way scripts/verify does: a private copy
+of the case, `java <rubric flags> -cp tla2tools.jar tla2sany.SANY Root.tla`, then again with
+-error-codes. It always gives each JVM its own java.io.tmpdir, refuses to run unless the
+JVM matches rubric/env.expect, and treats anything that is not SANY's answer (a timeout, a
+lost temporary file, a Python error) as a failure of the run: it retries the case once and
+then exits 3. Cases listed in rubric/quarantine.tsv for every jar, or for this jar's tlaplus
+commit, are skipped and say so.
+
+Output, sorted by case id, one compact JSON object per line (oracle.jsonl). Wall time,
+paths, the environment and Java stack frames are not in it; raw output goes to
+diagnostics.jsonl.gz, which is never compared. Which fields a tier compares is in
+rubric/tiers.conf.
+"""
+import argparse
+import gzip
+import hashlib
+import importlib.machinery
+import importlib.util
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+
+
+def load_verify():
+    loader = importlib.machinery.SourceFileLoader("sany_verify", os.path.join(HERE, "verify"))
+    spec = importlib.util.spec_from_loader("sany_verify", loader)
+    mod = importlib.util.module_from_spec(spec)
+    loader.exec_module(mod)
+    return mod
+
+
+V = load_verify()
+
+RE_FRAME_LINE = re.compile(r"^\s+at [\w$.<>/]+\(.*\)\s*$")
+RE_MORE = re.compile(r"^\s*\.\.\. \d+ (more|common frames omitted)\s*$")
+BANNER = "****** SANY2 "
+
+
+def dumps(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def sha256_text(s):
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+def sha256_file(path):
+    return V.sha256_file(path)
+
+
+def read_conf(name):
+    """key<TAB>value lines of a rubric file, comments and blank lines skipped. A key may repeat."""
+    out = []
+    with open(os.path.join(ROOT, "rubric", name), encoding="utf-8") as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            k, _, v = line.partition("\t")
+            out.append((k.strip(), v.strip()))
+    return out
+
+
+def rubric():
+    jvm = [v for k, v in read_conf("oracle.conf") if k == "jvm-flag"]
+    env = {}
+    for k, v in read_conf("oracle.conf"):
+        if k == "env":
+            name, _, val = v.partition("=")
+            env[name] = val
+    timeout = float(dict(read_conf("oracle.conf")).get("timeout-seconds", "300"))
+    expect = dict(read_conf("env.expect"))
+    tiers = {}
+    for k, v in read_conf("tiers.conf"):
+        tiers.setdefault(k, []).append(v)
+    with open(os.path.join(ROOT, "rubric", "VERSION"), encoding="utf-8") as f:
+        version = f.read().strip()
+    return {"version": version, "jvm_flags": jvm, "env": env, "timeout": timeout, "expect": expect, "tiers": tiers}
+
+
+def quarantine(commit):
+    """{id: reason} of the cases quarantined for a jar built from tlaplus commit `commit` (None
+    when unknown). An entry "<id>" applies to every jar; "<id>@<commit>" only to that commit's.
+    A commit-scoped entry with an unknown commit cannot be decided, so that is an error."""
+    try:
+        conf = read_conf("quarantine.tsv")
+    except FileNotFoundError:
+        return {}
+    out = {}
+    for k, v in conf:
+        cid, _, only = k.partition("@")
+        if only and not re.fullmatch(r"[0-9a-f]{40}", only):
+            raise SystemExit("oracle: rubric/quarantine.tsv: %s: want <id> or <id>@<full commit id>" % k)
+        if only and commit is None:
+            raise SystemExit("oracle: rubric/quarantine.tsv scopes %s to a commit, but the jar's commit is "
+                             "unknown (no jar.json beside it; scripts/get-jar writes one)" % cid)
+        if not only or only == commit:
+            out[cid] = v
+    return out
+
+
+def jar_commit(jar):
+    """The tlaplus commit of a jar, from the jar.json scripts/get-jar puts beside it, or None."""
+    p = os.path.join(os.path.dirname(os.path.abspath(jar)), "jar.json")
+    if not os.path.exists(p):
+        return None
+    with open(p, encoding="utf-8") as f:
+        return json.load(f).get("tlaplus_commit")
+
+
+def file_digest(rel):
+    return sha256_file(os.path.join(ROOT, rel))
+
+
+ORACLE_RUBRIC = ("VERSION", "oracle.conf", "env.expect", "tiers.conf", "quarantine.tsv")
+ORACLE_TOOLS = ("jdk", "ant")
+
+
+def oracle_rubric_files():
+    """The rubric files that decide an oracle, by digest. Coverage's files are not among
+    them, so a change to how coverage is measured never changes a recorded oracle. Of the
+    toolchain lock, only the lines of the tools the oracle runs count."""
+    out = {n: file_digest("rubric/" + n) for n in ORACLE_RUBRIC}
+    lines = []
+    with open(os.path.join(ROOT, "rubric", "toolchain.lock"), encoding="utf-8") as f:
+        for line in f:
+            if line.split("\t", 1)[0] in ORACLE_TOOLS:
+                lines.append(line)
+    out["toolchain.lock[%s]" % ",".join(ORACLE_TOOLS)] = sha256_text("".join(lines))
+    return out
+
+
+def messages(data, drop_all):
+    """SANY's text as a logical record keeps it: no progress lines, banner, trailing spaces,
+    blank-line runs or Java stack frames."""
+    if data is None or drop_all:
+        return ""
+    text = V.soft_text(data.decode("utf-8", "replace"))
+    keep = [l for l in text.split("\n") if not (l.startswith(BANNER) or RE_FRAME_LINE.match(l) or RE_MORE.match(l))]
+    while keep and keep[-1] == "":
+        keep.pop()
+    return "\n".join(keep) + "\n" if keep else ""
+
+
+def case_digest(case):
+    """The case's inputs: its files, and the declared hash of any file its setup generates."""
+    lines = ["%s  %s" % (f["sha256"], f["path"]) for f in case.get("files", [])]
+    gen = (case.get("setup") or {}).get("generate") or {}
+    lines += ["%s  %s (generated)" % (spec.get("sha256"), rel) for rel, spec in gen.items()]
+    return sha256_text("\n".join(sorted(lines)) + "\n")
+
+
+def canonical(case, obs):
+    """The oracle row for one observation (verify's form, or a manifest's expected)."""
+    crash = obs.get("crash")
+    overflow = bool(crash and "StackOverflowError" in (crash.get("exception") or ""))
+    row = {
+        "id": case["id"],
+        "case_sha256": case_digest(case),
+        "status": obs.get("status"),
+        "verdict": obs.get("verdict"),
+        "stage": obs.get("stage"),
+        "first_position": obs.get("first_position"),
+        "exit_plain": obs.get("exit_plain"),
+        "exit_error_codes": obs.get("exit_error_codes"),
+        "stdout": messages(V.decode_text(obs, "stdout"), False),
+        "stderr": messages(V.decode_text(obs, "stderr"), overflow),
+    }
+    if crash:
+        row["crash_exception"] = crash.get("exception")
+        row["crash_kind"] = crash.get("kind")
+        row["crash_frame"] = crash.get("frame")
+    return row
+
+
+def infra_problem(obs):
+    """Why an observation is not SANY's answer, or None."""
+    st = obs.get("status")
+    if st in ("infra", "bad-case"):
+        return "%s: %s" % (st, obs.get("detail", ""))
+    if st == "timeout" or obs.get("exit_plain") is None:
+        return "timeout"
+    if "exit_error_codes" in obs and obs.get("exit_error_codes") is None:
+        return "timeout of the -error-codes run"
+    for key in ("stdout", "stderr"):
+        d = V.decode_text(obs, key) or b""
+        if b"FileNotFoundException" in d and b"$TMP/" in d:
+            return "lost a temporary file ($TMP)"
+    if obs.get("verdict_text_and_exit_disagree"):
+        return "verdict text and -error-codes exit disagree"
+    return None
+
+
+def shard_of(case_id, n):
+    return int(hashlib.sha256(case_id.encode("utf-8")).hexdigest(), 16) % n
+
+
+class Args:
+    pass
+
+
+def env_props(java):
+    env = {k: v for k, v in os.environ.items() if k not in ("JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS", "CLASSPATH")}
+    return V.java_props(java, env), env
+
+
+def env_check(java, r):
+    """Fail closed: the JVM, charsets and environment must be what the rubric says."""
+    for k, v in r["env"].items():
+        if os.environ.get(k) != v:
+            return ["environment %s=%r, rubric wants %r" % (k, os.environ.get(k), v)]
+    # The flags matter for what the JVM reports (file.encoding, timezone), so ask with them.
+    p = subprocess.run([java] + r["jvm_flags"] + ["-XshowSettings:properties", "-version"],
+                       stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    props = {}
+    for line in p.stdout.decode("utf-8", "replace").split("\n"):
+        m = re.match(r"\s+([\w.]+) = (.*)$", line)
+        if m:
+            props[m.group(1)] = m.group(2)
+    bad = []
+    for k, want in r["expect"].items():
+        if props.get(k) != want:
+            bad.append("JVM %s=%r, rubric wants %r" % (k, props.get(k), want))
+    return bad
+
+
+def cmd_env_check(a):
+    r = rubric()
+    bad = env_check(a.java, r)
+    for b in bad:
+        print("env-check: " + b, file=sys.stderr)
+    return 1 if bad else 0
+
+
+def selected_cases(a):
+    cases = V.load_manifests(ROOT, None)
+    if a.only:
+        rx = re.compile(a.only)
+        cases = [c for c in cases if rx.search(c["id"])]
+    if a.shard:
+        i, n = (int(x) for x in a.shard.split("/"))
+        if not 0 <= i < n:
+            sys.exit("oracle: bad --shard %s" % a.shard)
+        cases = [c for c in cases if shard_of(c["id"], n) == i]
+    ids = [c["id"] for c in cases]
+    if len(ids) != len(set(ids)):
+        sys.exit("oracle: duplicate case ids in the manifests")
+    return sorted(cases, key=lambda c: c["id"])
+
+
+def write_gz(path, text):
+    with open(path, "wb") as raw:
+        with gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as g:
+            g.write(text.encode("utf-8"))
+
+
+IDENTITY_DROP_HEAD = ("reference", "expected_comes_from", "harness_column", "harness_tlaplus_commit")
+IDENTITY_DROP_ROW = ("expected", "harness")
+
+
+def corpus_identity(root=ROOT):
+    """A digest of the corpus that publishing an oracle does not change: every manifest with
+    the recorded output (expected, harness) and its provenance taken out, plus the path of
+    each manifest. Case bytes are in it through each row's file hashes."""
+    h = hashlib.sha256()
+    paths = []
+    for r in (os.path.join(root, "sets"), os.path.join(root, "deep-cuts")):
+        for dirpath, _, files in os.walk(r):
+            if "manifest.jsonl" in files:
+                paths.append(os.path.join(dirpath, "manifest.jsonl"))
+    for path in sorted(paths):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+        head = {k: v for k, v in json.loads(lines[0]).items() if k not in IDENTITY_DROP_HEAD}
+        h.update(("%s\n%s\n" % (os.path.relpath(path, root), dumps(head))).encode("utf-8"))
+        for line in lines[1:]:
+            row = {k: v for k, v in json.loads(line).items() if k not in IDENTITY_DROP_ROW}
+            h.update((dumps(row) + "\n").encode("utf-8"))
+    return h.hexdigest()
+
+
+def corpus_commit():
+    try:
+        return subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              check=True).stdout.decode().strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return None
+
+
+def cmd_record(a):
+    import concurrent.futures
+
+    r = rubric()
+    bad = env_check(a.java, r)
+    if bad:
+        for b in bad:
+            print("oracle: " + b, file=sys.stderr)
+        return 2
+    q = quarantine(jar_commit(a.jar))
+    cases = selected_cases(a)
+    os.makedirs(a.out, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="oracle-", dir=a.work)
+    ra = Args()
+    ra.java, ra.jar, ra.jvm_arg, ra.timeout = a.java, a.jar, r["jvm_flags"], r["timeout"]
+    ra.isolate_tmp, ra.libs_root, ra.work, ra.no_strict = True, None, work, False
+    runner = V.Runner(ra)
+    if not runner.strict:
+        print("oracle: this jar has no -error-codes switch; exit_error_codes will be absent", file=sys.stderr)
+
+    def one(c):
+        if c["id"] in q:
+            return c, None, None
+        problem = V.check_files(c)
+        if problem:
+            return c, {"id": c["id"], "status": "bad-case", "detail": problem}, "bad case: " + problem
+        o = runner.observe(c)
+        why = infra_problem(o)
+        if why:
+            o = runner.observe(c)
+            why = infra_problem(o)
+        return c, o, why
+
+    rows, diags, failures = [], [], []
+    done = 0
+    try:
+        with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
+            for c, o, why in ex.map(one, cases):
+                done += 1
+                if o is None:
+                    rows.append({"id": c["id"], "case_sha256": case_digest(c), "status": "quarantined", "reason": q[c["id"]]})
+                elif why:
+                    failures.append((c["id"], why))
+                else:
+                    rows.append(canonical(c, o))
+                    d = {k: o[k] for k in ("id", "stdout", "stderr", "stdout_base64", "stderr_base64", "wall_seconds") if k in o}
+                    if o.get("crash"):
+                        d["crash_line"] = o["crash"].get("line")
+                    diags.append(d)
+                if done % 500 == 0:
+                    print("%d of %d" % (done, len(cases)), file=sys.stderr, flush=True)
+    finally:
+        runner.close()
+    if failures:
+        with open(os.path.join(a.out, "failures.tsv"), "w", encoding="utf-8") as f:
+            for cid, why in sorted(failures):
+                f.write("%s\t%s\n" % (cid, why))
+        for cid, why in sorted(failures):
+            print("oracle: %s: %s" % (cid, why), file=sys.stderr)
+        print("oracle: %d cases did not give SANY's answer; nothing recorded" % len(failures), file=sys.stderr)
+        return 3
+    rows.sort(key=lambda x: x["id"])
+    diags.sort(key=lambda x: x["id"])
+    body = "".join(dumps(x) + "\n" for x in rows)
+    with open(os.path.join(a.out, "oracle.jsonl"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    write_gz(os.path.join(a.out, "diagnostics.jsonl.gz"), "".join(dumps(x) + "\n" for x in diags))
+    jar = None
+    jar_json = os.path.join(os.path.dirname(os.path.abspath(a.jar)), "jar.json")
+    if os.path.exists(jar_json):
+        with open(jar_json, encoding="utf-8") as f:
+            jar = json.load(f)
+    else:
+        jar = json.loads(subprocess.run([sys.executable, "-I", os.path.join(HERE, "classdigest"), a.jar],
+                                        stdout=subprocess.PIPE, check=True).stdout)
+    props, _ = env_props(a.java)
+    meta = {
+        "rubric_version": r["version"],
+        "rubric_files": oracle_rubric_files(),
+        "recorder_sha256": {"scripts/oracle": file_digest("scripts/oracle"), "scripts/verify": file_digest("scripts/verify")},
+        "jar": {k: jar[k] for k in sorted(jar) if k != "jar_sha256"},
+        "jvm": {k: props.get(k) for k in ("java.vendor", "java.runtime.version", "java.vm.name", "os.arch")},
+        "jvm_flags": r["jvm_flags"],
+        "env": r["env"],
+        "error_codes_switch": runner.strict,
+        "corpus_identity": corpus_identity(),
+        "shard": a.shard or "0/1",
+        "cases": len(rows),
+        "quarantined": sum(1 for x in rows if x["status"] == "quarantined"),
+        "oracle_sha256": sha256_text(body),
+    }
+    with open(os.path.join(a.out, "meta.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(meta, sort_keys=True, indent=1) + "\n")
+    print("oracle: %d cases, sha256 %s" % (len(rows), meta["oracle_sha256"]), file=sys.stderr)
+    return 0
+
+
+SHARD_FREE = ("shard", "cases", "quarantined", "oracle_sha256")
+
+
+def cmd_merge(a):
+    metas, rows = [], {}
+    for d in a.shards:
+        with open(os.path.join(d, "meta.json"), encoding="utf-8") as f:
+            metas.append(json.load(f))
+        with open(os.path.join(d, "oracle.jsonl"), encoding="utf-8") as f:
+            body = f.read()
+        if sha256_text(body) != metas[-1]["oracle_sha256"]:
+            sys.exit("oracle merge: %s: oracle.jsonl does not match its meta.json" % d)
+        for line in body.splitlines():
+            row = json.loads(line)
+            if row["id"] in rows:
+                sys.exit("oracle merge: %s appears in two shards" % row["id"])
+            rows[row["id"]] = line
+    base = {k: v for k, v in metas[0].items() if k not in SHARD_FREE}
+    for m in metas[1:]:
+        if {k: v for k, v in m.items() if k not in SHARD_FREE} != base:
+            sys.exit("oracle merge: shards were recorded under different settings")
+    shards = sorted(m["shard"] for m in metas)
+    n = {int(s.split("/")[1]) for s in shards}
+    if len(n) != 1 or sorted(int(s.split("/")[0]) for s in shards) != list(range(n.pop())):
+        sys.exit("oracle merge: shards %s are not a complete set" % shards)
+    want = {c["id"] for c in V.load_manifests(ROOT, None)} if not a.partial else set(rows)
+    if set(rows) != want:
+        missing, extra = sorted(want - set(rows)), sorted(set(rows) - want)
+        sys.exit("oracle merge: %d cases missing (%s), %d unexpected (%s)" % (len(missing), missing[:5], len(extra), extra[:5]))
+    body = "".join(rows[k] + "\n" for k in sorted(rows))
+    os.makedirs(a.out, exist_ok=True)
+    with open(os.path.join(a.out, "oracle.jsonl"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    diags = []
+    for d in a.shards:
+        p = os.path.join(d, "diagnostics.jsonl.gz")
+        if os.path.exists(p):
+            with gzip.open(p, "rt", encoding="utf-8") as f:
+                diags.extend(f.read().splitlines())
+    diags.sort(key=lambda l: json.loads(l)["id"])
+    write_gz(os.path.join(a.out, "diagnostics.jsonl.gz"), "".join(l + "\n" for l in diags))
+    meta = dict(base)
+    meta.update(shard="merged", shards=len(metas), cases=len(rows),
+                quarantined=sum(m["quarantined"] for m in metas), oracle_sha256=sha256_text(body))
+    with open(os.path.join(a.out, "meta.json"), "w", encoding="utf-8") as f:
+        f.write(json.dumps(meta, sort_keys=True, indent=1) + "\n")
+    print("oracle merge: %d cases from %d shards, sha256 %s" % (len(rows), len(metas), meta["oracle_sha256"]), file=sys.stderr)
+    return 0
+
+
+def cmd_expected(a):
+    rows = [canonical(c, c["expected"]) for c in sorted(V.load_manifests(ROOT, None), key=lambda c: c["id"])]
+    body = "".join(dumps(x) + "\n" for x in rows)
+    with open(a.out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(body)
+    print("oracle expected: %d cases, sha256 %s" % (len(rows), sha256_text(body)), file=sys.stderr)
+    return 0
+
+
+def load_oracle(path):
+    out = {}
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            row = json.loads(line)
+            out[row["id"]] = row
+    return out
+
+
+def cmd_diff(a):
+    r = rubric()
+    fields = r["tiers"].get(a.tier)
+    if not fields:
+        sys.exit("oracle diff: no tier %r in rubric/tiers.conf (have %s)" % (a.tier, ", ".join(sorted(r["tiers"]))))
+    x, y = load_oracle(a.a), load_oracle(a.b)
+    rows = []
+    for cid in sorted(set(x) | set(y)):
+        if cid not in x or cid not in y:
+            rows.append((cid, "presence", "present" if cid in x else "absent", "present" if cid in y else "absent"))
+            continue
+        for f in fields:
+            u, v = x[cid].get(f), y[cid].get(f)
+            if u != v:
+                if isinstance(u, str) and isinstance(v, str) and ("\n" in u or "\n" in v or len(u) > 80 or len(v) > 80):
+                    u, v = "sha256:" + sha256_text(u)[:16], "sha256:" + sha256_text(v)[:16]
+                rows.append((cid, f, dumps(u), dumps(v)))
+    cases = len({r_[0] for r_ in rows})
+    per = {}
+    for r_ in rows:
+        per[r_[1]] = per.get(r_[1], 0) + 1
+    summary = {"tier": a.tier, "fields": fields, "cases_compared": len(set(x) | set(y)), "cases_differing": cases, "by_field": per}
+    if a.report:
+        with open(a.report, "w", encoding="utf-8") as f:
+            f.write("id\tfield\ta\tb\n")
+            for r_ in rows:
+                f.write("\t".join(r_) + "\n")
+    if a.summary:
+        with open(a.summary, "w", encoding="utf-8") as f:
+            f.write(json.dumps(summary, sort_keys=True, indent=1) + "\n")
+    print(json.dumps(summary, sort_keys=True))
+    return 1 if rows else 0
+
+
+def cmd_summary(a):
+    with open(os.path.join(a.dir, "meta.json"), encoding="utf-8") as f:
+        meta = json.load(f)
+    out = ["## SANY oracle: %s (`%s`)" % (a.label, a.commit[:12]), ""]
+    out.append("| | |")
+    out.append("|---|---|")
+    jar = meta.get("jar", {})
+    for k, v in (("cases", meta["cases"]), ("quarantined", meta["quarantined"]), ("oracle sha256", "`%s`" % meta["oracle_sha256"]),
+                 ("class digest", "`%s`" % jar.get("class_digest")), ("jar source", jar.get("source")),
+                 ("rubric version", meta["rubric_version"]), ("corpus identity", "`%s`" % (meta.get("corpus_identity") or "")[:12]),
+                 ("JVM", "%s %s" % (meta["jvm"].get("java.vendor"), meta["jvm"].get("java.runtime.version")))):
+        out.append("| %s | %s |" % (k, v))
+    out += ["", "Against the oracle this corpus commit records:", "", "| tier | cases differing | by field |", "|---|---:|---|"]
+    for tier in ("logical", "cli", "shape"):
+        p = os.path.join(a.dir, "diff-%s.json" % tier)
+        if os.path.exists(p):
+            with open(p, encoding="utf-8") as f:
+                s = json.load(f)
+            out.append("| %s | %d | %s |" % (tier, s["cases_differing"], ", ".join("%s %d" % kv for kv in sorted(s["by_field"].items()))))
+    print("\n".join(out))
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("record")
+    p.add_argument("--jar", required=True)
+    p.add_argument("--java", default="java")
+    p.add_argument("--out", required=True)
+    p.add_argument("--shard", help="I/N: only cases whose id hashes to I mod N")
+    p.add_argument("--only", help="only case ids matching this regular expression (for trials; not for oracles)")
+    p.add_argument("--jobs", type=int, default=max(1, os.cpu_count() or 1))
+    p.add_argument("--work", default=None)
+    p.add_argument("--corpus-commit", help="the corpus commit to record (default: git HEAD)")
+    p = sub.add_parser("merge")
+    p.add_argument("--out", required=True)
+    p.add_argument("--partial", action="store_true", help="do not require every manifest case (for trials)")
+    p.add_argument("shards", nargs="+")
+    p = sub.add_parser("expected")
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("diff")
+    p.add_argument("a")
+    p.add_argument("b")
+    p.add_argument("--tier", default="logical")
+    p.add_argument("--report")
+    p.add_argument("--summary")
+    p = sub.add_parser("summary")
+    p.add_argument("--label", required=True)
+    p.add_argument("--commit", required=True)
+    p.add_argument("dir")
+    p = sub.add_parser("env-check")
+    p.add_argument("--java", default="java")
+    a = ap.parse_args()
+    if getattr(a, "java", None) and os.sep in a.java:
+        a.java = os.path.abspath(a.java)
+    if getattr(a, "work", None):
+        a.work = os.path.abspath(a.work)
+    return {"record": cmd_record, "merge": cmd_merge, "expected": cmd_expected, "diff": cmd_diff, "env-check": cmd_env_check, "summary": cmd_summary}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
