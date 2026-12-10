@@ -1,0 +1,12 @@
+{
+ "coverage_version": "4",
+ "jar": {
+  "class_digest": "dd02283a5565059c28abdb893dadbd6e3dfa9d18eeb636e98da2b8175167e646",
+  "class_entries": 187,
+  "source": "release",
+  "tlaplus_commit": "5a47802b5c391f59ecdd44117981f4ff8c0656ba"
+ },
+ "reason": "no tla2sany/drivers/SanySettings.class in the jar",
+ "schema": "sany-coverage/2",
+ "status": "unsupported"
+}
