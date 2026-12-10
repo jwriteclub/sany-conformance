@@ -1,0 +1,46 @@
+{
+ "cases": 9549,
+ "corpus_identity": "07e35bb2004cfc2b3e0b654fb9cd65ac334a60d461f8fa52a7fc87df1601aee2",
+ "env": {
+  "LC_ALL": "C.UTF-8",
+  "TZ": "UTC"
+ },
+ "error_codes_switch": false,
+ "jar": {
+  "class_digest": "dd02283a5565059c28abdb893dadbd6e3dfa9d18eeb636e98da2b8175167e646",
+  "class_entries": 187,
+  "source": "release",
+  "tlaplus_commit": "3ea322254974cd39a4dd336fff12b203a6743dd1"
+ },
+ "jvm": {
+  "java.runtime.version": "17.0.21+9",
+  "java.vendor": "Eclipse Adoptium",
+  "java.vm.name": "OpenJDK 64-Bit Server VM",
+  "os.arch": "amd64"
+ },
+ "jvm_flags": [
+  "-Xss1m",
+  "-Xmx2g",
+  "-XX:+UseSerialGC",
+  "-XX:-UsePerfData",
+  "-Dfile.encoding=UTF-8",
+  "-Duser.timezone=UTC"
+ ],
+ "oracle_sha256": "3d56e9e7dd05023f7876de9df162fe3e14191a6805b9eb9165d8b09c174d2012",
+ "quarantined": 0,
+ "recorder_sha256": {
+  "scripts/oracle": "df8b5d24310975cbb463457674ec8a0936f52c45028efa71d6015c549ce63e04",
+  "scripts/verify": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632"
+ },
+ "rubric_files": {
+  "VERSION": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+  "env.expect": "2ccca2e0aeec3cb2281ced397b27dc3f89933ce800c75c8fd693f0a287cff286",
+  "oracle.conf": "c775b7cfe3030ac559a899a447cf952d98dd95b2a1b19b016969260f1749c1e3",
+  "quarantine.tsv": "4a776633616591fb045ddd80718256ea6ff1babf9a27de7ad2e4bcc0ff2d5227",
+  "tiers.conf": "b0d05a1db7dfc807c5aeb5c260fa6c2cc90dc3ff2392f2e855784ae0f008dd4d",
+  "toolchain.lock[jdk,ant]": "57137e7c7bf0bd5958e2cd7ca84f5fe36f404118987b1f30aa37b396739e7367"
+ },
+ "rubric_version": "2",
+ "shard": "merged",
+ "shards": 6
+}
