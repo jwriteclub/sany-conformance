@@ -90,6 +90,95 @@
    "tag": "oracle/2026.11.02.164701-dc6a944/r1",
    "tlaplus_commit": "dc6a944429fe3e26104d38f9ff792d2d5d83f307"
   },
+  "2026.11.06.005304": {
+   "branch": "release/2026.11.06.005304",
+   "class_digest": "412289bcd76eefbdd2f9a932e2ed4bcd437f8b2d281759b75e875c7367e0f4c5",
+   "coverage": {
+    "adapters": [
+     {
+      "gate": "identical",
+      "id": "assert-disabled",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "field-facts",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "lexer-dead-arms",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "ntk-recompute",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "null-after-deref",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "param-facts",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "redundant-int-retest",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "return-facts",
+      "status": "applied"
+     }
+    ],
+    "coverage_version": "4",
+    "headline": {
+     "all": {
+      "covered": 8371,
+      "pct": "84.00",
+      "total": 9966
+     },
+     "generated": {
+      "covered": 5270,
+      "pct": "80.99",
+      "total": 6507
+     },
+     "handwritten": {
+      "covered": 3101,
+      "pct": "89.65",
+      "total": 3459
+     },
+     "root": "tla2sany"
+    },
+    "simplified": {
+     "all": {
+      "covered": 7918,
+      "pct": "90.21",
+      "total": 8777
+     },
+     "generated": {
+      "covered": 4817,
+      "pct": "90.36",
+      "total": 5331
+     },
+     "handwritten": {
+      "covered": 3101,
+      "pct": "89.99",
+      "total": 3446
+     }
+    },
+    "status": "ok"
+   },
+   "oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+   "rubric_version": "2",
+   "tag": "oracle/2026.11.06.005304-3ec1cc4/r1",
+   "tlaplus_commit": "3ec1cc4f8c24fca53ce16f2bb254d91e9337af49"
+  },
   "2026.11.06.222357": {
    "branch": "release/2026.11.06.222357",
    "class_digest": "d83cce9b57072bdbea9917854e0fe4faaed54d6a3fd904b86c1ed2c87fcb3b50",
