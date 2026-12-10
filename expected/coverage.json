@@ -6,9 +6,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "assert-disabled",
    "precondition": {
@@ -18,7 +18,7 @@
     "classes_refused": 0,
     "conditionals_always_jump": 9,
     "conditionals_never_jump": 0,
-    "methods_analysed": 1766,
+    "methods_analysed": 1762,
     "methods_failed": 0,
     "methods_finally": 75
    },
@@ -38,9 +38,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "field-facts",
    "precondition": {
@@ -48,22 +48,22 @@
     "arms_unreached": 0,
     "conditionals_always_jump": 1,
     "conditionals_never_jump": 2,
-    "fields_known": 7282,
+    "fields_known": 7277,
     "methods_failed": 0,
-    "methods_reached": 2163,
-    "params_known": 1794,
-    "params_top": 3562,
-    "results_known": 7477,
+    "methods_reached": 2158,
+    "params_known": 1789,
+    "params_top": 3560,
+    "results_known": 7454,
     "rounds": 9,
-    "sites_unknown": 4566,
+    "sites_unknown": 4563,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1914,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
     "top_reflect": 14,
-    "top_unknown": 287
+    "top_unknown": 286
    },
    "refuted": [],
    "sites": 3,
@@ -81,8 +81,8 @@
     "cases": 9549,
     "result": "identical",
     "rewritten_class_sha256": "47ccb70dd6d09c36c2024a2e458f609279f5330908fba7789451e63086a7e29e",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "lexer-dead-arms",
    "precondition": {
@@ -117,16 +117,16 @@
    "gate": {
     "cases": 9549,
     "result": "identical",
-    "rewritten_class_sha256": "f5ea9959f557e343482fd84ac78ae8c5117dff4814a0c29e0d71b2179f5556b1",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "9f14193f63b8fd4f9e2ef0dbd0ec7e8051f30c0927802de25518020ccd35525b",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "ntk-recompute",
    "precondition": {
     "memo_reads": 258,
     "memo_reads_outside_sites": 0,
     "memo_reads_unproved": 0,
-    "methods_analysed": 471,
+    "methods_analysed": 467,
     "writes_cleared_before_read": 3,
     "writes_memo_clear": 16,
     "writes_null_guarded": 4,
@@ -148,9 +148,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "null-after-deref",
    "precondition": {
@@ -158,7 +158,7 @@
     "arms_unreached": 0,
     "conditionals_always_jump": 0,
     "conditionals_never_jump": 1,
-    "methods_analysed": 1766,
+    "methods_analysed": 1762,
     "methods_failed": 0,
     "methods_finally": 75
    },
@@ -178,9 +178,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "param-facts",
    "precondition": {
@@ -190,20 +190,20 @@
     "conditionals_never_jump": 2,
     "fields_known": 0,
     "methods_failed": 0,
-    "methods_reached": 2163,
-    "params_known": 1795,
-    "params_top": 3562,
+    "methods_reached": 2158,
+    "params_known": 1790,
+    "params_top": 3560,
     "results_known": 0,
     "rounds": 7,
-    "sites_unknown": 4566,
+    "sites_unknown": 4563,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1914,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
     "top_reflect": 14,
-    "top_unknown": 287
+    "top_unknown": 286
    },
    "refuted": [],
    "sites": 5,
@@ -221,9 +221,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "redundant-int-retest",
    "precondition": {
@@ -231,7 +231,7 @@
     "arms_unreached": 2,
     "conditionals_always_jump": 1,
     "conditionals_never_jump": 2,
-    "methods_analysed": 1766,
+    "methods_analysed": 1762,
     "methods_failed": 0,
     "methods_finally": 75
    },
@@ -251,9 +251,9 @@
     "cases": 9549,
     "group": "intraproc-dead-arms",
     "result": "identical",
-    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_class_sha256": "a12aa80d0c4054009b4d669a21ef61dc08386b0991fc48d80aac903017a5393f",
+    "rewritten_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
+    "stock_oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0"
    },
    "id": "return-facts",
    "precondition": {
@@ -263,20 +263,20 @@
     "conditionals_never_jump": 4,
     "fields_known": 0,
     "methods_failed": 0,
-    "methods_reached": 2163,
-    "params_known": 1795,
-    "params_top": 3562,
-    "results_known": 7477,
+    "methods_reached": 2158,
+    "params_known": 1790,
+    "params_top": 3560,
+    "results_known": 7454,
     "rounds": 7,
-    "sites_unknown": 4566,
+    "sites_unknown": 4563,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1914,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
     "top_reflect": 14,
-    "top_unknown": 287
+    "top_unknown": 286
    },
    "refuted": [],
    "sites": 4,
@@ -639,11 +639,11 @@
   },
   {
    "class": "pcal/PcalFixIDs",
-   "covered": 166,
+   "covered": 163,
    "generated": false,
    "headline": false,
    "methods_reached": 31,
-   "total": 178
+   "total": 174
   },
   {
    "class": "pcal/PcalParams",
@@ -663,7 +663,7 @@
   },
   {
    "class": "pcal/PcalSymTab",
-   "covered": 172,
+   "covered": 173,
    "generated": false,
    "headline": false,
    "methods_reached": 40,
@@ -1127,11 +1127,11 @@
   },
   {
    "class": "tla2sany/parser/TLAplusParser",
-   "covered": 2632,
+   "covered": 2609,
    "generated": true,
    "headline": true,
-   "methods_reached": 486,
-   "total": 3192
+   "methods_reached": 482,
+   "total": 3168
   },
   {
    "class": "tla2sany/parser/TLAplusParser$JJCalls",
@@ -1359,11 +1359,11 @@
   },
   {
    "class": "tla2sany/semantic/Generator",
-   "covered": 1255,
+   "covered": 1258,
    "generated": false,
    "headline": true,
    "methods_reached": 69,
-   "total": 1349
+   "total": 1353
   },
   {
    "class": "tla2sany/semantic/Generator$Function",
@@ -1866,7 +1866,7 @@
    "covered": 2,
    "generated": false,
    "headline": false,
-   "methods_reached": 11,
+   "methods_reached": 10,
    "total": 2
   },
   {
@@ -1933,31 +1933,31 @@
  },
  "exclusions": {
   "count": 1189,
-  "sha256": "e67134ca7c43ccd114adf8aaf7c35f5be30e5205443de0757f825c84d5253a34"
+  "sha256": "639abb935e252bcaca7615de88cc2ca19d707b76f9ce57d96e89600831de4019"
  },
  "headline": {
   "all": {
-   "covered": 8391,
-   "pct": "84.03",
-   "total": 9986
+   "covered": 8371,
+   "pct": "84.00",
+   "total": 9966
   },
   "generated": {
-   "covered": 5293,
-   "pct": "81.04",
-   "total": 6531
+   "covered": 5270,
+   "pct": "80.99",
+   "total": 6507
   },
   "handwritten": {
-   "covered": 3098,
-   "pct": "89.67",
-   "total": 3455
+   "covered": 3101,
+   "pct": "89.65",
+   "total": 3459
   },
   "root": "tla2sany"
  },
  "jar": {
-  "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+  "class_digest": "412289bcd76eefbdd2f9a932e2ed4bcd437f8b2d281759b75e875c7367e0f4c5",
   "class_entries": 211,
   "source": "build",
-  "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+  "tlaplus_commit": "3ec1cc4f8c24fca53ce16f2bb254d91e9337af49"
  },
  "jvm": {
   "java.runtime.version": "17.0.21+9",
@@ -1974,24 +1974,24 @@
   "-Duser.timezone=UTC"
  ],
  "misses": {
-  "count": 2920,
-  "sha256": "bdfba50f753832901f0d5150a573aada1a6f67a0284bb3087164d5e878122650"
+  "count": 2918,
+  "sha256": "3d47f4e27cbb3d3b2fb3eeb25aa8e9003508b238f3df46023eb1df3885f5372f"
  },
  "only": null,
  "other_reached": {
   "all": {
-   "covered": 2874,
-   "pct": "68.44",
-   "total": 4199
+   "covered": 2872,
+   "pct": "68.46",
+   "total": 4195
   },
   "note": "reached from the same entries but outside the headline root; never part of the headline",
   "packages": [
    {
-    "covered": 2755,
+    "covered": 2753,
     "methods_reached": 505,
     "package": "pcal",
-    "pct": "74.72",
-    "total": 3687
+    "pct": "74.75",
+    "total": 3683
    },
    {
     "covered": 34,
@@ -2009,7 +2009,7 @@
    },
    {
     "covered": 85,
-    "methods_reached": 80,
+    "methods_reached": 79,
     "package": "util",
     "pct": "73.28",
     "total": 116
@@ -2018,7 +2018,7 @@
  },
  "per_setting": false,
  "quarantined": 0,
- "results_sha256": "eda61b3ad364ddd60df199f3b87bf4c92635c50ee46edd90eacb60a65922fd13",
+ "results_sha256": "f5749205f812cbabdff578f40dbae163526dbff975c786340ce5ace5ac26f83f",
  "rubric_files": {
   "VERSION": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
   "coverage-sample.txt": "df7f7f14c45ee2427f214690d5cc4a0a63eb1c81bb39596428565b7bb8b8110e",
@@ -2063,8 +2063,8 @@
    "tla2sany/output/SilentSanyOutput.<init>:()V",
    "tla2sany/semantic/ErrorCode.values:()[Ltla2sany/semantic/ErrorCode;"
   ],
-  "methods_reached": 1889,
-  "methods_reached_headline": 1278,
+  "methods_reached": 1884,
+  "methods_reached_headline": 1274,
   "name": "logical",
   "precision": "RTA+escape"
  },
@@ -2110,19 +2110,19 @@
    "return-facts"
   ],
   "all": {
-   "covered": 7938,
-   "pct": "90.24",
-   "total": 8797
+   "covered": 7918,
+   "pct": "90.21",
+   "total": 8777
   },
   "generated": {
-   "covered": 4840,
-   "pct": "90.38",
-   "total": 5355
+   "covered": 4817,
+   "pct": "90.36",
+   "total": 5331
   },
   "handwritten": {
-   "covered": 3098,
-   "pct": "90.01",
-   "total": 3442
+   "covered": 3101,
+   "pct": "89.99",
+   "total": 3446
   },
   "note": "the headline without the units of the applied adapters (docs/adapters/README.md)",
   "root": "tla2sany"
@@ -2144,7 +2144,7 @@
  },
  "unit": "JaCoCo branch outcome (class, method, descriptor, instruction ordinal, arm) of a stock class",
  "units": {
-  "count": 14185,
-  "sha256": "4b4ad3afb759709f4c990e16b7a04353565c04ade127a6512d255d8895ba4fb9"
+  "count": 14161,
+  "sha256": "cc4f82733770cbb184ce3653c5688936dd7436794cb513319436ec309e8b41e9"
  }
 }

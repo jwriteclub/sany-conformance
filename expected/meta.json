@@ -7,10 +7,10 @@
  },
  "error_codes_switch": true,
  "jar": {
-  "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+  "class_digest": "412289bcd76eefbdd2f9a932e2ed4bcd437f8b2d281759b75e875c7367e0f4c5",
   "class_entries": 211,
   "source": "build",
-  "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+  "tlaplus_commit": "3ec1cc4f8c24fca53ce16f2bb254d91e9337af49"
  },
  "jvm": {
   "java.runtime.version": "17.0.21+9",
@@ -26,7 +26,7 @@
   "-Dfile.encoding=UTF-8",
   "-Duser.timezone=UTC"
  ],
- "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+ "oracle_sha256": "15678b471bd14eb16077c3ae9fadee826c053cd54c66ef35914030e4dbafddd0",
  "quarantined": 0,
  "recorder_sha256": {
   "scripts/oracle": "df8b5d24310975cbb463457674ec8a0936f52c45028efa71d6015c549ce63e04",
