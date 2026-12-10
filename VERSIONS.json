@@ -60,6 +60,95 @@
    "rubric_version": "2",
    "tag": "oracle/v1.7.4-5a47802/r1",
    "tlaplus_commit": "5a47802b5c391f59ecdd44117981f4ff8c0656ba"
+  },
+  "v1.8.0": {
+   "branch": "main",
+   "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+   "coverage": {
+    "adapters": [
+     {
+      "gate": "identical",
+      "id": "assert-disabled",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "field-facts",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "lexer-dead-arms",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "ntk-recompute",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "null-after-deref",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "param-facts",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "redundant-int-retest",
+      "status": "applied"
+     },
+     {
+      "gate": "identical",
+      "id": "return-facts",
+      "status": "applied"
+     }
+    ],
+    "coverage_version": "4",
+    "headline": {
+     "all": {
+      "covered": 8391,
+      "pct": "84.03",
+      "total": 9986
+     },
+     "generated": {
+      "covered": 5293,
+      "pct": "81.04",
+      "total": 6531
+     },
+     "handwritten": {
+      "covered": 3098,
+      "pct": "89.67",
+      "total": 3455
+     },
+     "root": "tla2sany"
+    },
+    "simplified": {
+     "all": {
+      "covered": 7938,
+      "pct": "90.24",
+      "total": 8797
+     },
+     "generated": {
+      "covered": 4840,
+      "pct": "90.38",
+      "total": 5355
+     },
+     "handwritten": {
+      "covered": 3098,
+      "pct": "90.01",
+      "total": 3442
+     }
+    },
+    "status": "ok"
+   },
+   "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+   "rubric_version": "2",
+   "tag": "oracle/v1.8.0-5073dc5/r1",
+   "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
   }
  }
 }
