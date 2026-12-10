@@ -1,0 +1,2150 @@
+{
+ "adapters": [
+  {
+   "doc": "docs/adapters/assert-disabled.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "assert-disabled",
+   "precondition": {
+    "arms_decided": 9,
+    "arms_unreached": 22,
+    "classes_qualified": 5,
+    "classes_refused": 0,
+    "conditionals_always_jump": 9,
+    "conditionals_never_jump": 0,
+    "methods_analysed": 1766,
+    "methods_failed": 0,
+    "methods_finally": 75
+   },
+   "refuted": [],
+   "sites": 9,
+   "sites_in_scope": 1,
+   "status": "applied",
+   "units_excluded": 2,
+   "units_excluded_hit": 0,
+   "units_matched": 2,
+   "units_matched_hit": 0,
+   "why": "Assertion bodies: with the rubric's JVM flags (no -ea) the ifne on C.$assertionsDisabled always jumps, so the arms inside the body leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/field-facts.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "field-facts",
+   "precondition": {
+    "arms_decided": 3,
+    "arms_unreached": 0,
+    "conditionals_always_jump": 1,
+    "conditionals_never_jump": 2,
+    "fields_known": 7282,
+    "methods_failed": 0,
+    "methods_reached": 2163,
+    "params_known": 1794,
+    "params_top": 3562,
+    "results_known": 7477,
+    "rounds": 9,
+    "sites_unknown": 4566,
+    "top_edge": 44,
+    "top_entry": 17,
+    "top_handle": 1915,
+    "top_jdk": 43,
+    "top_jdk-declared": 1053,
+    "top_outside": 189,
+    "top_reflect": 14,
+    "top_unknown": 287
+   },
+   "refuted": [],
+   "sites": 3,
+   "sites_in_scope": 3,
+   "status": "applied",
+   "units_excluded": 3,
+   "units_excluded_hit": 0,
+   "units_matched": 3,
+   "units_matched_hit": 0,
+   "why": "Conditionals decided by field facts: a field's initial value joined with every value reached code writes into it, on top of the parameter and return facts. The arm never taken, and the arms only it reaches, leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/lexer-dead-arms.md",
+   "gate": {
+    "cases": 9549,
+    "result": "identical",
+    "rewritten_class_sha256": "47ccb70dd6d09c36c2024a2e458f609279f5330908fba7789451e63086a7e29e",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "lexer-dead-arms",
+   "precondition": {
+    "branches": 1277,
+    "branches_never_run": 136,
+    "branches_with_dead_arm": 423,
+    "char_sets": 464,
+    "conditionals_made_fallthrough": 331,
+    "conditionals_made_jump": 81,
+    "conditionals_not_rewritten": 2,
+    "lexical_states": 6,
+    "methods_claimed": 66,
+    "methods_never_run": 4,
+    "outcomes": 3248,
+    "outcomes_dead": 641,
+    "states_explored": 1940870,
+    "switches_narrowed": 9,
+    "switches_removed": 0
+   },
+   "refuted": [],
+   "sites": 421,
+   "sites_in_scope": 421,
+   "status": "applied",
+   "units_excluded": 915,
+   "units_excluded_hit": 276,
+   "units_matched": 915,
+   "units_matched_hit": 276,
+   "why": "Branch outcomes of JavaCC's token manager that no input can take, by an exhaustive abstract run of its bytecode: branches left with one arm or none, and dead cases of switches, leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/ntk-recompute.md",
+   "gate": {
+    "cases": 9549,
+    "result": "identical",
+    "rewritten_class_sha256": "f5ea9959f557e343482fd84ac78ae8c5117dff4814a0c29e0d71b2179f5556b1",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "ntk-recompute",
+   "precondition": {
+    "memo_reads": 258,
+    "memo_reads_outside_sites": 0,
+    "memo_reads_unproved": 0,
+    "methods_analysed": 471,
+    "writes_cleared_before_read": 3,
+    "writes_memo_clear": 16,
+    "writes_null_guarded": 4,
+    "writes_outside_fresh": 1,
+    "writes_outside_special": 2
+   },
+   "sites": 130,
+   "sites_in_scope": 129,
+   "status": "applied",
+   "units_excluded": 258,
+   "units_excluded_hit": 177,
+   "units_matched": 258,
+   "units_matched_hit": 177,
+   "why": "JavaCC's (jj_ntk==-1)?jj_ntk():jj_ntk always recomputes: both arms of the memo test leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/null-after-deref.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "null-after-deref",
+   "precondition": {
+    "arms_decided": 1,
+    "arms_unreached": 0,
+    "conditionals_always_jump": 0,
+    "conditionals_never_jump": 1,
+    "methods_analysed": 1766,
+    "methods_failed": 0,
+    "methods_finally": 75
+   },
+   "refuted": [],
+   "sites": 1,
+   "sites_in_scope": 1,
+   "status": "applied",
+   "units_excluded": 1,
+   "units_excluded_hit": 0,
+   "units_matched": 1,
+   "units_matched_hit": 0,
+   "why": "Null tests of a reference already dereferenced (or freshly allocated) on every path: the arm never taken, and the arms only it reaches, leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/param-facts.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "param-facts",
+   "precondition": {
+    "arms_decided": 5,
+    "arms_unreached": 0,
+    "conditionals_always_jump": 3,
+    "conditionals_never_jump": 2,
+    "fields_known": 0,
+    "methods_failed": 0,
+    "methods_reached": 2163,
+    "params_known": 1795,
+    "params_top": 3562,
+    "results_known": 0,
+    "rounds": 7,
+    "sites_unknown": 4566,
+    "top_edge": 44,
+    "top_entry": 17,
+    "top_handle": 1915,
+    "top_jdk": 43,
+    "top_jdk-declared": 1053,
+    "top_outside": 189,
+    "top_reflect": 14,
+    "top_unknown": 287
+   },
+   "refuted": [],
+   "sites": 5,
+   "sites_in_scope": 4,
+   "status": "applied",
+   "units_excluded": 4,
+   "units_excluded_hit": 0,
+   "units_matched": 4,
+   "units_matched_hit": 0,
+   "why": "Conditionals decided by parameter facts: the join of the arguments at every live call site of the closed world. The arm never taken, and the arms only it reaches, leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/redundant-int-retest.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "redundant-int-retest",
+   "precondition": {
+    "arms_decided": 3,
+    "arms_unreached": 2,
+    "conditionals_always_jump": 1,
+    "conditionals_never_jump": 2,
+    "methods_analysed": 1766,
+    "methods_failed": 0,
+    "methods_finally": 75
+   },
+   "refuted": [],
+   "sites": 3,
+   "sites_in_scope": 4,
+   "status": "applied",
+   "units_excluded": 5,
+   "units_excluded_hit": 0,
+   "units_matched": 5,
+   "units_matched_hit": 0,
+   "why": "Int conditionals decided by constants and by an earlier test of the same local, with no store between: the arm never taken, and the arms only it reaches, leave the simplified figure."
+  },
+  {
+   "doc": "docs/adapters/return-facts.md",
+   "gate": {
+    "cases": 9549,
+    "group": "intraproc-dead-arms",
+    "result": "identical",
+    "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
+    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+   },
+   "id": "return-facts",
+   "precondition": {
+    "arms_decided": 4,
+    "arms_unreached": 0,
+    "conditionals_always_jump": 0,
+    "conditionals_never_jump": 4,
+    "fields_known": 0,
+    "methods_failed": 0,
+    "methods_reached": 2163,
+    "params_known": 1795,
+    "params_top": 3562,
+    "results_known": 7477,
+    "rounds": 7,
+    "sites_unknown": 4566,
+    "top_edge": 44,
+    "top_entry": 17,
+    "top_handle": 1915,
+    "top_jdk": 43,
+    "top_jdk-declared": 1053,
+    "top_outside": 189,
+    "top_reflect": 14,
+    "top_unknown": 287
+   },
+   "refuted": [],
+   "sites": 4,
+   "sites_in_scope": 1,
+   "status": "applied",
+   "units_excluded": 1,
+   "units_excluded_hit": 0,
+   "units_matched": 1,
+   "units_matched_hit": 0,
+   "why": "Conditionals decided by return facts: the join of the values every target of an invoke returns, on top of the parameter facts. The arm never taken, and the arms only it reaches, leave the simplified figure."
+  }
+ ],
+ "agent_includes": "com.google.gson.*:com.opencastsoftware.prettier4j.*:com.sun.mail.auth.*:com.sun.mail.handlers.*:com.sun.mail.smtp.*:com.sun.mail.util.*:formatter.*:javax.activation.*:javax.mail.*:model.*:org.apache.commons.math3.exception.*:org.apache.commons.math3.primes.*:org.apache.commons.math3.util.*:org.eclipse.lsp4j.debug.*:org.eclipse.lsp4j.jsonrpc.*:org.eclipse.xtext.xbase.lib.*:org.jline.builtins.*:org.jline.console.*:org.jline.keymap.*:org.jline.reader.*:org.jline.terminal.*:org.jline.utils.*:org.jline.widget.*:pcal.*:tla2sany.*:tla2tex.*:tlc2.*:util.*",
+ "case_list": null,
+ "cases": 9549,
+ "classes": [
+  {
+   "class": "pcal/AST",
+   "covered": 21,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 14,
+   "total": 24
+  },
+  {
+   "class": "pcal/AST$Assert",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Assign",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Call",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$CallGoto",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$CallReturn",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Clause",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Either",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Goto",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$If",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$LabelEither",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$LabelIf",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$LabeledStmt",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Lhs",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Macro",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$MacroCall",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Multiprocess",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$PVarDecl",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$PrintS",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Procedure",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 2
+  },
+  {
+   "class": "pcal/AST$Process",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 2
+  },
+  {
+   "class": "pcal/AST$Return",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$SingleAssign",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Skip",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$Uniprocess",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$VarDecl",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$When",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$While",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/AST$With",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/Changed",
+   "covered": 64,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 12,
+   "total": 74
+  },
+  {
+   "class": "pcal/IntPair",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/MappingObject",
+   "covered": 10,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 5,
+   "total": 18
+  },
+  {
+   "class": "pcal/MappingObject$BeginTLAToken",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 6,
+   "total": 8
+  },
+  {
+   "class": "pcal/MappingObject$EndTLAToken",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 6,
+   "total": 8
+  },
+  {
+   "class": "pcal/MappingObject$LeftParen",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 14
+  },
+  {
+   "class": "pcal/MappingObject$RightParen",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 14
+  },
+  {
+   "class": "pcal/MappingObject$SourceToken",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 8,
+   "total": 18
+  },
+  {
+   "class": "pcal/PCalLocation",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 6,
+   "total": 10
+  },
+  {
+   "class": "pcal/PCalTLAGenerator",
+   "covered": 7,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 8
+  },
+  {
+   "class": "pcal/ParseAlgorithm",
+   "covered": 778,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 80,
+   "total": 966
+  },
+  {
+   "class": "pcal/PcalBuiltInSymbols",
+   "covered": 16,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 10,
+   "total": 16
+  },
+  {
+   "class": "pcal/PcalCharReader",
+   "covered": 19,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 7,
+   "total": 40
+  },
+  {
+   "class": "pcal/PcalDebug",
+   "covered": 4,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 8,
+   "total": 10
+  },
+  {
+   "class": "pcal/PcalFixIDs",
+   "covered": 166,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 31,
+   "total": 178
+  },
+  {
+   "class": "pcal/PcalParams",
+   "covered": 15,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 22
+  },
+  {
+   "class": "pcal/PcalResourceFileReader",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 4
+  },
+  {
+   "class": "pcal/PcalSymTab",
+   "covered": 172,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 40,
+   "total": 194
+  },
+  {
+   "class": "pcal/PcalSymTab$ProcedureEntry",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 2
+  },
+  {
+   "class": "pcal/PcalSymTab$ProcessEntry",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 2
+  },
+  {
+   "class": "pcal/PcalSymTab$SymTabEntry",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/PcalTLAGen",
+   "covered": 622,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 48,
+   "total": 744
+  },
+  {
+   "class": "pcal/PcalTLAGen$FormulaPair",
+   "covered": 5,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 6
+  },
+  {
+   "class": "pcal/PcalTLAGen$ProcessFairness",
+   "covered": 39,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 6,
+   "total": 58
+  },
+  {
+   "class": "pcal/PcalTranslate",
+   "covered": 247,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 33,
+   "total": 272
+  },
+  {
+   "class": "pcal/PcalTranslate$BoolObj",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/Region",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 7,
+   "total": 22
+  },
+  {
+   "class": "pcal/TLAExpr",
+   "covered": 209,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 26,
+   "total": 236
+  },
+  {
+   "class": "pcal/TLAToken",
+   "covered": 3,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 12,
+   "total": 13
+  },
+  {
+   "class": "pcal/TLAtoPCalMapping",
+   "covered": 28,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 34
+  },
+  {
+   "class": "pcal/Tokenize",
+   "covered": 198,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 13,
+   "total": 396
+  },
+  {
+   "class": "pcal/Validator",
+   "covered": 51,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 7,
+   "total": 56
+  },
+  {
+   "class": "pcal/Validator$ValidationResult",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/ParseAlgorithmException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/PcalFixIDException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/PcalResourceFileReaderException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/PcalSymTabException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/PcalTLAGenException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/PcalTranslateException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/RemoveNameConflictsException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/TLAExprException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/TokenizerException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/UnrecoverableException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "pcal/exception/UnrecoverablePositionedException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "pcal/trans",
+   "covered": 77,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 7,
+   "total": 216
+  },
+  {
+   "class": "tla2sany/drivers/FrontEndException",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/drivers/SANY",
+   "covered": 55,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 10,
+   "total": 60
+  },
+  {
+   "class": "tla2sany/drivers/SanyExitCode",
+   "covered": 3,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 6,
+   "total": 4
+  },
+  {
+   "class": "tla2sany/drivers/SanySettings",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 4
+  },
+  {
+   "class": "tla2sany/drivers/SemanticException",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/linter/Linter",
+   "covered": 12,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 10,
+   "total": 12
+  },
+  {
+   "class": "tla2sany/linter/Linter$1",
+   "covered": 28,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 28
+  },
+  {
+   "class": "tla2sany/linter/Linter$Records",
+   "covered": 10,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 10
+  },
+  {
+   "class": "tla2sany/modanalyzer/ModuleContext",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/modanalyzer/ModulePointer",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 13,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/modanalyzer/ModuleRelationships",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/modanalyzer/ModuleRelatives",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/modanalyzer/ParseUnit",
+   "covered": 48,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 22,
+   "total": 58
+  },
+  {
+   "class": "tla2sany/modanalyzer/ParseUnitRelatives",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/modanalyzer/SpecObj",
+   "covered": 138,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 25,
+   "total": 140
+  },
+  {
+   "class": "tla2sany/output/LogLevel",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/output/SilentSanyOutput",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/JunctionListContext",
+   "covered": 17,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 7,
+   "total": 19
+  },
+  {
+   "class": "tla2sany/parser/JunctionListContext$JunctionListInfo",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/JunctionListContext$JunctionListType",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/OSelement",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/parser/Operator",
+   "covered": 19,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 14,
+   "total": 26
+  },
+  {
+   "class": "tla2sany/parser/OperatorStack",
+   "covered": 99,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 15,
+   "total": 128
+  },
+  {
+   "class": "tla2sany/parser/Operators",
+   "covered": 11,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 12
+  },
+  {
+   "class": "tla2sany/parser/ParseError",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/ParseErrors",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/parser/ParseException",
+   "covered": 15,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 34
+  },
+  {
+   "class": "tla2sany/parser/ParseExceptionExtended",
+   "covered": 14,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 14
+  },
+  {
+   "class": "tla2sany/parser/SimpleCharStream",
+   "covered": 40,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 15,
+   "total": 42
+  },
+  {
+   "class": "tla2sany/parser/SyntaxTreeNode",
+   "covered": 68,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 28,
+   "total": 86
+  },
+  {
+   "class": "tla2sany/parser/TLAplusParser",
+   "covered": 2632,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 486,
+   "total": 3192
+  },
+  {
+   "class": "tla2sany/parser/TLAplusParser$JJCalls",
+   "covered": 0,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/TLAplusParser$LookaheadSuccess",
+   "covered": 0,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/TLAplusParserConstants",
+   "covered": 0,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/TLAplusParserTokenManager",
+   "covered": 2588,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 66,
+   "total": 3245
+  },
+  {
+   "class": "tla2sany/parser/Token",
+   "covered": 0,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/parser/TokenMgrError",
+   "covered": 18,
+   "generated": true,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 18
+  },
+  {
+   "class": "tla2sany/semantic/APSubstInNode",
+   "covered": 20,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 10,
+   "total": 20
+  },
+  {
+   "class": "tla2sany/semantic/ASTConstants",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/AbortException",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/ArgLevelParam",
+   "covered": 13,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 14
+  },
+  {
+   "class": "tla2sany/semantic/AssumeNode",
+   "covered": 16,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 10,
+   "total": 16
+  },
+  {
+   "class": "tla2sany/semantic/AssumeProveNode",
+   "covered": 23,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 9,
+   "total": 24
+  },
+  {
+   "class": "tla2sany/semantic/AtNode",
+   "covered": 17,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 22
+  },
+  {
+   "class": "tla2sany/semantic/BuiltInOperators",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/BuiltInOperators$BuiltInOperator",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/Context",
+   "covered": 60,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 19,
+   "total": 62
+  },
+  {
+   "class": "tla2sany/semantic/Context$Pair",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/semantic/DecimalNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/DefStepNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/semantic/ErrorCode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 8,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/ErrorCode$ErrorLevel",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/Errors",
+   "covered": 11,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 10,
+   "total": 12
+  },
+  {
+   "class": "tla2sany/semantic/Errors$ErrorDetails",
+   "covered": 11,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 12
+  },
+  {
+   "class": "tla2sany/semantic/ExprNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/ExprOrOpArgNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/ExternalModuleTable",
+   "covered": 6,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 6,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/ExternalModuleTable$ExternalModuleTableEntry",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/FormalParamNode",
+   "covered": 5,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 6
+  },
+  {
+   "class": "tla2sany/semantic/Generator",
+   "covered": 1255,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 69,
+   "total": 1349
+  },
+  {
+   "class": "tla2sany/semantic/Generator$Function",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 4
+  },
+  {
+   "class": "tla2sany/semantic/Generator$Function$pair",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/Generator$GenID",
+   "covered": 8,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 8,
+   "total": 10
+  },
+  {
+   "class": "tla2sany/semantic/Generator$Selector",
+   "covered": 16,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 16
+  },
+  {
+   "class": "tla2sany/semantic/InstanceNode",
+   "covered": 98,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 7,
+   "total": 100
+  },
+  {
+   "class": "tla2sany/semantic/LabelNode",
+   "covered": 16,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 15,
+   "total": 24
+  },
+  {
+   "class": "tla2sany/semantic/LeafProofNode",
+   "covered": 1,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/LetInNode",
+   "covered": 38,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 38
+  },
+  {
+   "class": "tla2sany/semantic/LevelConstants",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/LevelNode",
+   "covered": 24,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 11,
+   "total": 32
+  },
+  {
+   "class": "tla2sany/semantic/ModuleNode",
+   "covered": 116,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 30,
+   "total": 124
+  },
+  {
+   "class": "tla2sany/semantic/NewSymbNode",
+   "covered": 13,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 14
+  },
+  {
+   "class": "tla2sany/semantic/NonLeafProofNode",
+   "covered": 1,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/NumeralNode",
+   "covered": 7,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/OpApplNode",
+   "covered": 299,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 17,
+   "total": 302
+  },
+  {
+   "class": "tla2sany/semantic/OpArgNode",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/semantic/OpDeclNode",
+   "covered": 7,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/OpDefNode",
+   "covered": 125,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 29,
+   "total": 152
+  },
+  {
+   "class": "tla2sany/semantic/OpDefOrDeclNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/ParamAndPosition",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 6
+  },
+  {
+   "class": "tla2sany/semantic/ProofNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/SemanticNode",
+   "covered": 18,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 15,
+   "total": 31
+  },
+  {
+   "class": "tla2sany/semantic/SemanticNode$ChildrenVisitor",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/SemanticNode$NullSemanticNode",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/semantic/SetOfArgLevelConstraints",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 7,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/SetOfLevelConstraints",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 6,
+   "total": 8
+  },
+  {
+   "class": "tla2sany/semantic/StandardModules",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 4
+  },
+  {
+   "class": "tla2sany/semantic/StringNode",
+   "covered": 2,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 3,
+   "total": 2
+  },
+  {
+   "class": "tla2sany/semantic/Subst",
+   "covered": 56,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 12,
+   "total": 56
+  },
+  {
+   "class": "tla2sany/semantic/SubstInNode",
+   "covered": 53,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 16,
+   "total": 54
+  },
+  {
+   "class": "tla2sany/semantic/SymbolNode",
+   "covered": 22,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 24
+  },
+  {
+   "class": "tla2sany/semantic/SymbolTable",
+   "covered": 26,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 11,
+   "total": 28
+  },
+  {
+   "class": "tla2sany/semantic/SymbolTable$ModuleName",
+   "covered": 4,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 4,
+   "total": 4
+  },
+  {
+   "class": "tla2sany/semantic/TheoremNode",
+   "covered": 52,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 6,
+   "total": 58
+  },
+  {
+   "class": "tla2sany/semantic/ThmOrAssumpDefNode",
+   "covered": 58,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 26,
+   "total": 70
+  },
+  {
+   "class": "tla2sany/semantic/UseOrHideNode",
+   "covered": 11,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 5,
+   "total": 18
+  },
+  {
+   "class": "tla2sany/st/Location",
+   "covered": 25,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 14,
+   "total": 48
+  },
+  {
+   "class": "tla2sany/st/SyntaxTreeConstants",
+   "covered": 0,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tla2sany/utilities/Vector",
+   "covered": 11,
+   "generated": false,
+   "headline": true,
+   "methods_reached": 11,
+   "total": 16
+  },
+  {
+   "class": "tla2tex/Debug",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 2
+  },
+  {
+   "class": "tla2tex/Misc",
+   "covered": 33,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 8,
+   "total": 36
+  },
+  {
+   "class": "tla2tex/Symbol",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "tlc2/TLCGlobals",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "tlc2/output/BroadcastMessagePrinterRecorder",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 2
+  },
+  {
+   "class": "tlc2/output/MP",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 10,
+   "total": 356
+  },
+  {
+   "class": "tlc2/tool/StatefulRuntimeException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "util/Assert",
+   "covered": 1,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 2
+  },
+  {
+   "class": "util/Assert$TLCRuntimeException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 2,
+   "total": 0
+  },
+  {
+   "class": "util/ClasspathResourceLocator",
+   "covered": 4,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 4
+  },
+  {
+   "class": "util/DebugPrinter",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 2
+  },
+  {
+   "class": "util/FileUtil",
+   "covered": 11,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 4,
+   "total": 16
+  },
+  {
+   "class": "util/FilenameToStream",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "util/FilenameToStream$TLAFile",
+   "covered": 5,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 10,
+   "total": 12
+  },
+  {
+   "class": "util/FilesystemResourceLocator",
+   "covered": 2,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 2
+  },
+  {
+   "class": "util/InternTable",
+   "covered": 14,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 5,
+   "total": 16
+  },
+  {
+   "class": "util/MonolithSpecExtractor",
+   "covered": 14,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 14
+  },
+  {
+   "class": "util/NamedInputStream",
+   "covered": 2,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 9,
+   "total": 2
+  },
+  {
+   "class": "util/ResourceLocator",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  },
+  {
+   "class": "util/SequentialResourceLocator",
+   "covered": 4,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 4
+  },
+  {
+   "class": "util/Set",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 3,
+   "total": 6
+  },
+  {
+   "class": "util/SimpleFilenameToStream",
+   "covered": 23,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 15,
+   "total": 30
+  },
+  {
+   "class": "util/ToolIO",
+   "covered": 3,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 5,
+   "total": 4
+  },
+  {
+   "class": "util/UniqueString",
+   "covered": 2,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 11,
+   "total": 2
+  },
+  {
+   "class": "util/WrongInvocationException",
+   "covered": 0,
+   "generated": false,
+   "headline": false,
+   "methods_reached": 1,
+   "total": 0
+  }
+ ],
+ "corpus_identity": "07e35bb2004cfc2b3e0b654fb9cd65ac334a60d461f8fa52a7fc87df1601aee2",
+ "coverage_version": "4",
+ "cuts_applied": [
+  {
+   "arm": "0",
+   "class": "tla2sany/modanalyzer/ParseUnit",
+   "cut": "tla-print-arm",
+   "desc": "(Ltla2sany/semantic/Errors;ZLjava/lang/String;Ltla2sany/modanalyzer/ParseUnit;Ltla2sany/output/SanyOutput;)V",
+   "method": "parseFile",
+   "ordinal": 226,
+   "units": 1
+  },
+  {
+   "arm": "0",
+   "class": "tla2sany/modanalyzer/ParseUnit",
+   "cut": "tla-print-arm",
+   "desc": "(Ltla2sany/semantic/Errors;ZLjava/lang/String;Ltla2sany/modanalyzer/ParseUnit;Ltla2sany/output/SanyOutput;)V",
+   "method": "parseFile",
+   "ordinal": 238,
+   "units": 1
+  },
+  {
+   "arm": "0",
+   "class": "tla2sany/semantic/SemanticNode",
+   "cut": "plain-formulae-arm",
+   "desc": "()Ljava/lang/String;",
+   "method": "toString",
+   "ordinal": 10,
+   "units": 1
+  },
+  {
+   "arm": "all",
+   "class": "tla2sany/semantic/SymbolTable",
+   "cut": "symboltable-tostring",
+   "desc": "()Ljava/lang/String;",
+   "method": "toString",
+   "ordinal": "method",
+   "units": 0
+  }
+ ],
+ "discard_cases": [
+  "E-550917c970f7"
+ ],
+ "discard_on_throw": [
+  "java.lang.StackOverflowError"
+ ],
+ "discarded": [
+  "E-550917c970f7"
+ ],
+ "env": {
+  "LC_ALL": "C.UTF-8",
+  "TZ": "UTC"
+ },
+ "exclusions": {
+  "count": 1189,
+  "sha256": "e67134ca7c43ccd114adf8aaf7c35f5be30e5205443de0757f825c84d5253a34"
+ },
+ "headline": {
+  "all": {
+   "covered": 8391,
+   "pct": "84.03",
+   "total": 9986
+  },
+  "generated": {
+   "covered": 5293,
+   "pct": "81.04",
+   "total": 6531
+  },
+  "handwritten": {
+   "covered": 3098,
+   "pct": "89.67",
+   "total": 3455
+  },
+  "root": "tla2sany"
+ },
+ "jar": {
+  "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+  "class_entries": 211,
+  "source": "build",
+  "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+ },
+ "jvm": {
+  "java.runtime.version": "17.0.21+9",
+  "java.vendor": "Eclipse Adoptium",
+  "java.vm.name": "OpenJDK 64-Bit Server VM",
+  "os.arch": "amd64"
+ },
+ "jvm_flags": [
+  "-Xss1m",
+  "-Xmx2g",
+  "-XX:+UseSerialGC",
+  "-XX:-UsePerfData",
+  "-Dfile.encoding=UTF-8",
+  "-Duser.timezone=UTC"
+ ],
+ "misses": {
+  "count": 2920,
+  "sha256": "bdfba50f753832901f0d5150a573aada1a6f67a0284bb3087164d5e878122650"
+ },
+ "only": null,
+ "other_reached": {
+  "all": {
+   "covered": 2874,
+   "pct": "68.44",
+   "total": 4199
+  },
+  "note": "reached from the same entries but outside the headline root; never part of the headline",
+  "packages": [
+   {
+    "covered": 2755,
+    "methods_reached": 505,
+    "package": "pcal",
+    "pct": "74.72",
+    "total": 3687
+   },
+   {
+    "covered": 34,
+    "methods_reached": 12,
+    "package": "tla2tex",
+    "pct": "89.47",
+    "total": 38
+   },
+   {
+    "covered": 0,
+    "methods_reached": 14,
+    "package": "tlc2",
+    "pct": "0.00",
+    "total": 358
+   },
+   {
+    "covered": 85,
+    "methods_reached": 80,
+    "package": "util",
+    "pct": "73.28",
+    "total": 116
+   }
+  ]
+ },
+ "per_setting": false,
+ "quarantined": 0,
+ "results_sha256": "eda61b3ad364ddd60df199f3b87bf4c92635c50ee46edd90eacb60a65922fd13",
+ "rubric_files": {
+  "VERSION": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
+  "coverage-sample.txt": "df7f7f14c45ee2427f214690d5cc4a0a63eb1c81bb39596428565b7bb8b8110e",
+  "coverage.conf": "3545c464e7fd62421bcc0102d0869a695764d394d806b67b4dbec8986e63a20a",
+  "env.expect": "2ccca2e0aeec3cb2281ced397b27dc3f89933ce800c75c8fd693f0a287cff286",
+  "oracle.conf": "c775b7cfe3030ac559a899a447cf952d98dd95b2a1b19b016969260f1749c1e3",
+  "quarantine.tsv": "4a776633616591fb045ddd80718256ea6ff1babf9a27de7ad2e4bcc0ff2d5227",
+  "tiers.conf": "b0d05a1db7dfc807c5aeb5c260fa6c2cc90dc3ff2392f2e855784ae0f008dd4d",
+  "toolchain.lock": "5c496982ff59c4526a21ecdd4f70a820f267c1fb45db9ce774b7668937d15df5"
+ },
+ "schema": "sany-coverage/2",
+ "scope": {
+  "callbacks": {
+   "escaped_types": 382,
+   "gate": "escape",
+   "note": "a class has its JDK callbacks only if it or one of its ancestors is in the escaped set: a reference to an object of that type may reach code outside the application (docs/coverage.md)",
+   "rounds": 3,
+   "withheld": [
+    "pcal/PcalSymTab.toString:()Ljava/lang/String;",
+    "pcal/TLAtoPCalMapping.hashCode:()I",
+    "pcal/TLAtoPCalMapping.equals:(Ljava/lang/Object;)Z",
+    "tla2sany/modanalyzer/ModuleRelationships.toString:()Ljava/lang/String;",
+    "tla2sany/modanalyzer/ParseUnitRelatives.toString:()Ljava/lang/String;",
+    "tla2sany/semantic/ExternalModuleTable.toString:()Ljava/lang/String;",
+    "tla2sany/semantic/Generator$Selector.toString:()Ljava/lang/String;",
+    "util/Set.toString:()Ljava/lang/String;"
+   ]
+  },
+  "cuts": [
+   "tla-print-arm",
+   "plain-formulae-arm",
+   "symboltable-tostring"
+  ],
+  "entries": [
+   "tla2sany/drivers/SANY.parse:(Ltla2sany/modanalyzer/SpecObj;Ljava/lang/String;Ltla2sany/output/SanyOutput;Ltla2sany/drivers/SanySettings;)Ltla2sany/drivers/SanyExitCode;",
+   "tla2sany/drivers/SanyExitCode.code:()I",
+   "tla2sany/drivers/SanySettings.<init>:(ZZZZ)V",
+   "tla2sany/drivers/SanySettings.<init>:(ZZZZLjava/util/Set;Ljava/util/Set;)V",
+   "tla2sany/drivers/SanySettings.defaultSettings:()Ltla2sany/drivers/SanySettings;",
+   "tla2sany/drivers/SanySettings.validAstSettings:()Ltla2sany/drivers/SanySettings;",
+   "tla2sany/modanalyzer/SpecObj.<init>:(Ljava/lang/String;Lutil/FilenameToStream;)V",
+   "tla2sany/output/SilentSanyOutput.<init>:()V",
+   "tla2sany/semantic/ErrorCode.values:()[Ltla2sany/semantic/ErrorCode;"
+  ],
+  "methods_reached": 1889,
+  "methods_reached_headline": 1278,
+  "name": "logical",
+  "precision": "RTA+escape"
+ },
+ "settings": [
+  {
+   "java": "SanySettings.defaultSettings()",
+   "name": "D"
+  },
+  {
+   "java": "new SanySettings(false, false, false, true)",
+   "name": "SYN"
+  },
+  {
+   "java": "new SanySettings(true, false, false, true)",
+   "name": "NOLEVEL"
+  },
+  {
+   "java": "SanySettings.validAstSettings()",
+   "name": "NOLINT"
+  },
+  {
+   "java": "new SanySettings(true, true, true, false)",
+   "name": "NOPCAL"
+  },
+  {
+   "java": "new SanySettings(true, true, true, true, Set.of(), all)",
+   "name": "ELEV"
+  },
+  {
+   "java": "new SanySettings(true, true, true, true, all, Set.of())",
+   "name": "SUPP"
+  }
+ ],
+ "simplified": {
+  "adapters": [
+   "assert-disabled",
+   "field-facts",
+   "lexer-dead-arms",
+   "ntk-recompute",
+   "null-after-deref",
+   "param-facts",
+   "redundant-int-retest",
+   "return-facts"
+  ],
+  "all": {
+   "covered": 7938,
+   "pct": "90.24",
+   "total": 8797
+  },
+  "generated": {
+   "covered": 4840,
+   "pct": "90.38",
+   "total": 5355
+  },
+  "handwritten": {
+   "covered": 3098,
+   "pct": "90.01",
+   "total": 3442
+  },
+  "note": "the headline without the units of the applied adapters (docs/adapters/README.md)",
+  "root": "tla2sany"
+ },
+ "status": "ok",
+ "timeout_seconds": 900,
+ "tools": {
+  "BranchProbes.java": "d43b996f18caea04869df48a417dbc1a9df23150a0a1185d0b370b5daf0a23a0",
+  "LogicalProbe.class": "bb2fae5779cc7e3117d5bf2bc63595250a1020a9bb3041b8d0046b6180aa07de",
+  "LogicalProbe.java": "dbda77408aba5088856970255d78dbf20dff8f42ea393da8cf2c977cc491bc1e",
+  "jacoco": "0.8.15",
+  "jacoco-agent_sha256": "fb5b0036a0899ea97edfa0fc2c7985b55f3f7c5695028163e5e60d4f3cf6075d",
+  "jacoco-ant_sha256": "a09cffd62cbeae030e83d210389d98297a6a8fd00249f617f1660137bf29b4a8",
+  "scopes.conf": "6aa58c44fd699fef51d8b2b224755905fc164e4fa67990aa09aacae0ddd69b0f",
+  "scripts/coverage": "ed2419fa4c77f7edf66ff44e86c18c5b74144d267929451b032d02c87644f04d",
+  "scripts/oracle": "df8b5d24310975cbb463457674ec8a0936f52c45028efa71d6015c549ce63e04",
+  "scripts/verify": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
+  "staticreach_src": "45dbe730723dd4a0ad406adf5436be0cdad89b03528e172fc7068998d4587df0"
+ },
+ "unit": "JaCoCo branch outcome (class, method, descriptor, instruction ordinal, arm) of a stock class",
+ "units": {
+  "count": 14185,
+  "sha256": "4b4ad3afb759709f4c990e16b7a04353565c04ade127a6512d255d8895ba4fb9"
+ }
+}
