@@ -2,20 +2,20 @@
  "implementations": {
   "manyan": {
    "branch": "main",
-   "commit": "0ef0833e16e5fccdb45816833d680585a992f2ea",
-   "commit_date": "2026-12-10T21:02:50+13:00",
+   "commit": "710c4bf1e8f63494156b76c7b7ddf36cb83674e8",
+   "commit_date": "2026-12-10T22:40:41+13:00",
    "disagreements": {
     "class": 9,
     "crash": 0,
     "no-answer": 0,
-    "position": 1229,
+    "position": 1228,
     "sany-accepts-impl-rejects": 59,
     "sany-rejects-impl-accepts": 37,
     "timeout": 0
    },
    "logical": {
-    "agree": 8180,
-    "pct": "85.98"
+    "agree": 8181,
+    "pct": "85.99"
    },
    "oracle": {
     "label": "v1.8.0",
