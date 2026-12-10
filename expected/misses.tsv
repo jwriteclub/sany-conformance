@@ -310,8 +310,7 @@ pcal/PcalDebug	reportError	(Ljava/lang/String;Lpcal/AST;)V	1	0	0	0
 pcal/PcalDebug	reportError	(Ljava/lang/String;Lpcal/AST;)V	4	0	0	0
 pcal/PcalDebug	reportError	(Ljava/lang/String;Lpcal/AST;)V	4	1	0	0
 pcal/PcalDebug	reportError	(Lpcal/exception/UnrecoverableException;)V	2	1	0	0
-pcal/PcalFixIDs	FixCallGoto	(Lpcal/AST$CallGoto;Ljava/lang/String;)V	14	0	0	0
-pcal/PcalFixIDs	FixCallGoto	(Lpcal/AST$CallGoto;Ljava/lang/String;)V	48	0	0	0
+pcal/PcalFixIDs	FixCallGoto	(Lpcal/AST$CallGoto;Ljava/lang/String;)V	22	0	0	0
 pcal/PcalFixIDs	FixGoto	(Lpcal/AST$Goto;Ljava/lang/String;)V	14	0	0	0
 pcal/PcalFixIDs	FixMultiprocess	(Lpcal/AST$Multiprocess;Ljava/lang/String;)V	132	1	0	0
 pcal/PcalFixIDs	FixMultiprocess	(Lpcal/AST$Multiprocess;Ljava/lang/String;)V	219	0	0	0
@@ -348,7 +347,6 @@ pcal/PcalSymTab	ExtractStmt	(Lpcal/AST;Ljava/lang/String;Ljava/lang/String;)V	20
 pcal/PcalSymTab	ExtractSym	(Lpcal/AST;Ljava/lang/String;)V	17	1	0	0
 pcal/PcalSymTab	ExtractUniprocess	(Lpcal/AST$Uniprocess;Ljava/lang/String;)V	50	1	0	0
 pcal/PcalSymTab	ExtractVarDecl	(Lpcal/AST$VarDecl;Ljava/lang/String;)V	18	0	0	0
-pcal/PcalSymTab	FindSym	(ILjava/lang/String;Ljava/lang/String;)I	26	1	0	0
 pcal/PcalSymTab	InsertProc	(Lpcal/AST$Procedure;)Z	9	0	0	0
 pcal/PcalSymTab	InsertProcess	(Lpcal/AST$Process;)Z	9	0	0	0
 pcal/PcalSymTab	InsertSym	(ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Z	19	0	0	0
