@@ -2,8 +2,8 @@
  "implementations": {
   "manyan": {
    "branch": "main",
-   "commit": "220b5460ca20ac43e80052b05093f02e6b7d64ca",
-   "commit_date": "2026-12-11T00:23:24+13:00",
+   "commit": "9d1fe3271b6fc80a1ef39f58ce5490db1598f36c",
+   "commit_date": "2026-12-11T01:12:50+13:00",
    "disagreements": {
     "class": 9,
     "crash": 0,
