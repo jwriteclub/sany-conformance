@@ -11,21 +11,21 @@ I build the tip of WarpSpec's `master` branch and run `warpspec sany --json` on 
 
 | | |
 |---|---|
-| upstream commit | [`09036ef815a7`](https://github.com/praveenperera/warpspec/tree/09036ef815a7f6e5961fd39916533d1b94131b81) on `master` |
-| commit date | 2026-12-11T09:33:29-06:00 |
+| upstream commit | [`e121d6b898b2`](https://github.com/praveenperera/warpspec/tree/e121d6b898b2a9f4d9af92665f562fcf7a8eee35) on `master` |
+| commit date | 2026-12-11T10:19:29-06:00 |
 | version | `warpspec 0.3.1` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
-| verdict agreement | 9,498 of 9,514 (99.83%) |
-| logical agreement | 8,889 of 9,514 (93.43%) |
+| verdict agreement | 9,514 of 9,514 (100.00%) |
+| logical agreement | 9,191 of 9,514 (96.61%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, warpspec rejects | 12 |
-| SANY rejects, warpspec accepts | 3 |
-| both reject, first error at another position | 582 |
+| SANY accepts, warpspec rejects | 0 |
+| SANY rejects, warpspec accepts | 0 |
+| both reject, first error at another position | 296 |
 | both reject at the same position, another error class | 27 |
-| warpspec crashed | 1 |
+| warpspec crashed | 0 |
 | warpspec ran out of time | 0 |
 | warpspec gave no answer | 0 |
 
