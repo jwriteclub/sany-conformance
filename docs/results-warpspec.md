@@ -11,8 +11,8 @@ I build the tip of WarpSpec's `master` branch and run `warpspec sany --json` on 
 
 | | |
 |---|---|
-| upstream commit | [`a2d09142da72`](https://github.com/praveenperera/warpspec/tree/a2d09142da7259f3b32577dcd67ad14746aa8d5f) on `master` |
-| commit date | 2026-12-11T13:36:34-06:00 |
+| upstream commit | [`5d6a42534cca`](https://github.com/praveenperera/warpspec/tree/5d6a42534cca81eab67b5fb2ddd4a2eff7510f28) on `master` |
+| commit date | 2026-12-11T15:41:38-06:00 |
 | version | `warpspec 0.3.1` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
