@@ -13,9 +13,9 @@ Two things about how I read manyan's answer affect the figures. manyan exits 150
 
 | | |
 |---|---|
-| upstream commit | [`1d8842fb8b5e`](https://github.com/soasme/manyan/tree/1d8842fb8b5e95334e0c3a56a9dc9b42448ea852) on `main` |
-| commit date | 2026-12-14T09:35:17+13:00 |
-| version | `manyan version 0.26.2` |
+| upstream commit | [`faa057ba0122`](https://github.com/soasme/manyan/tree/faa057ba01223cb2b23511bc136f6e598b12036e) on `main` |
+| commit date | 2026-12-14T11:33:06+13:00 |
+| version | `manyan version 0.27.0` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
 | verdict agreement | 9,421 of 9,514 (99.02%) |
