@@ -95,8 +95,8 @@
   },
   "warpspec": {
    "branch": "master",
-   "commit": "999aad823c16d0d83466f59e2986fb01d8ac6f29",
-   "commit_date": "2026-12-13T07:31:48-06:00",
+   "commit": "a6c965b05a8440caf5a65412f7b254fc6fb316a1",
+   "commit_date": "2026-12-14T05:15:55-06:00",
    "disagreements": {
     "class": 27,
     "crash": 0,
@@ -122,7 +122,7 @@
     "agree": 9514,
     "pct": "100.00"
    },
-   "version": "warpspec 0.4.1"
+   "version": "warpspec 0.5.0"
   }
  }
 }

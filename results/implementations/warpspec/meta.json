@@ -2,9 +2,9 @@
  "adapter_sha256": "7091cd96758916d96117fa7cf807dc183a702384a28c9a1ebbc437dac31a8493",
  "branch": "master",
  "cases_run": 9544,
- "commit": "999aad823c16d0d83466f59e2986fb01d8ac6f29",
- "commit_date": "2026-12-13T07:31:48-06:00",
- "corpus_commit": "48d21e02a2315ffe308ab07721dbb5aff78c7a76",
+ "commit": "a6c965b05a8440caf5a65412f7b254fc6fb316a1",
+ "commit_date": "2026-12-14T05:15:55-06:00",
+ "corpus_commit": "42b3c2184e202eb65618fa5cd99348bc9461b562",
  "corpus_sha256": "54682ac1cbbf1a1ccc81a5d2e5fd091918a433e93c26c10aa9207aedd1484a6e",
  "impl_sha256": "30465fb0aeff7d78e6dfb269b08c30259d2545cb2487f0a32d9c2f162c810a25",
  "implementation": "warpspec",
@@ -29,5 +29,5 @@
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
  },
  "verify_sha256": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
- "version": "warpspec 0.4.1"
+ "version": "warpspec 0.5.0"
 }
