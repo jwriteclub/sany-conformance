@@ -95,8 +95,8 @@
   },
   "warpspec": {
    "branch": "master",
-   "commit": "42067b52cb82046a1d9e511eae89d4637780f733",
-   "commit_date": "2026-12-14T16:41:04-06:00",
+   "commit": "22207ce566c6d890d528d105a4d1439d75a6cd39",
+   "commit_date": "2026-12-14T17:54:19-06:00",
    "disagreements": {
     "class": 27,
     "crash": 0,
