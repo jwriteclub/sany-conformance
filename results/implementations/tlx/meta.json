@@ -2,9 +2,9 @@
  "adapter_sha256": "301138d49da772894541bf9a82c446a0761cee84312004c46786afa6461cb97f",
  "branch": "main",
  "cases_run": 9544,
- "commit": "dcbb28e4ed59d094e481f00ffcab0221e597278e",
- "commit_date": "2026-12-15T04:29:17-08:00",
- "corpus_commit": "1a462a263c4318caec21c1300c9f08af57567850",
+ "commit": "1859acc1f42cc1920a72ec1c327370c932f1f6b7",
+ "commit_date": "2026-12-15T06:12:36-08:00",
+ "corpus_commit": "eb9304e7f32e9f9303c754e457a24becb896f4f4",
  "corpus_sha256": "54682ac1cbbf1a1ccc81a5d2e5fd091918a433e93c26c10aa9207aedd1484a6e",
  "impl_sha256": "30465fb0aeff7d78e6dfb269b08c30259d2545cb2487f0a32d9c2f162c810a25",
  "implementation": "tlx",
@@ -29,5 +29,5 @@
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
  },
  "verify_sha256": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
- "version": "tlx 0.3.0 dcbb28e4ed59 via tlxcheck (rustc 1.100.1)"
+ "version": "tlx 0.3.0 1859acc1f42c via tlxcheck (rustc 1.100.1)"
 }
