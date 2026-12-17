@@ -22,9 +22,9 @@ Prudence's public repository is a curated export of my development tree, synced 
 
 | | |
 |---|---|
-| upstream commit | [`2c3581d9712c`](https://github.com/jwriteclub/prudence/tree/2c3581d9712c47bf4c10175b6b4d993e105c1c56) on `main` |
-| commit date | 2026-12-16T17:42:56-07:00 |
-| version | `prudence 2c3581d9712c (library), driver cmd/compare -rows, go1.26.10` |
+| upstream commit | [`82c3e9340773`](https://github.com/jwriteclub/prudence/tree/82c3e93407738a7d8d36456b6e1328ad5b34d2c9) on `main` |
+| commit date | 2026-12-17T10:20:48-07:00 |
+| version | `prudence 82c3e9340773 (library), driver cmd/compare -rows, go1.26.10` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
 | verdict agreement | 9,514 of 9,514 (100.00%) |
