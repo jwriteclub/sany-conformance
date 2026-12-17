@@ -13,19 +13,19 @@ Two things about how I read manyan's answer affect the figures. manyan exits 150
 
 | | |
 |---|---|
-| upstream commit | [`45a600e67b3a`](https://github.com/soasme/manyan/tree/45a600e67b3a11156ccd062cbef5252eb27a3725) on `main` |
-| commit date | 2026-12-17T09:41:09+13:00 |
+| upstream commit | [`38a1d5cff0a5`](https://github.com/soasme/manyan/tree/38a1d5cff0a5d02702a47c50f619d00b4626ed96) on `main` |
+| commit date | 2026-12-17T13:38:03+13:00 |
 | version | `manyan version 0.29.2` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
-| verdict agreement | 9,421 of 9,514 (99.02%) |
-| logical agreement | 8,242 of 9,514 (86.63%) |
+| verdict agreement | 9,403 of 9,514 (98.83%) |
+| logical agreement | 8,222 of 9,514 (86.42%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, manyan rejects | 56 |
-| SANY rejects, manyan accepts | 37 |
-| both reject, first error at another position | 1,170 |
+| SANY accepts, manyan rejects | 72 |
+| SANY rejects, manyan accepts | 39 |
+| both reject, first error at another position | 1,172 |
 | both reject at the same position, another error class | 9 |
 | manyan crashed | 0 |
 | manyan ran out of time | 0 |
