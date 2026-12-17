@@ -33,8 +33,8 @@
   },
   "prudence": {
    "branch": "main",
-   "commit": "e0c07f5bb89bc491bf9ccf8e14961b0eb64d5973",
-   "commit_date": "2026-12-09T07:45:51-07:00",
+   "commit": "2c3581d9712c47bf4c10175b6b4d993e105c1c56",
+   "commit_date": "2026-12-16T17:42:56-07:00",
    "disagreements": {
     "class": 0,
     "crash": 0,
@@ -60,7 +60,7 @@
     "agree": 9514,
     "pct": "100.00"
    },
-   "version": "prudence e0c07f5bb89b (library), driver cmd/compare -rows, go1.26.10"
+   "version": "prudence 2c3581d9712c (library), driver cmd/compare -rows, go1.26.10"
   },
   "tlx": {
    "branch": "main",
