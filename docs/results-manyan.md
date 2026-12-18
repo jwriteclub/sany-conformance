@@ -13,17 +13,17 @@ Two things about how I read manyan's answer affect the figures. manyan exits 150
 
 | | |
 |---|---|
-| upstream commit | [`c4173d98f8b2`](https://github.com/soasme/manyan/tree/c4173d98f8b27d8057b5fce285aacddfaf89642d) on `main` |
-| commit date | 2026-12-18T13:58:12+13:00 |
+| upstream commit | [`065b4ec2e7f8`](https://github.com/soasme/manyan/tree/065b4ec2e7f8976bc291d6bce1fa1971ec443b84) on `main` |
+| commit date | 2026-12-18T15:23:49+13:00 |
 | version | `manyan version 0.30.0` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
-| verdict agreement | 9,403 of 9,514 (98.83%) |
-| logical agreement | 8,222 of 9,514 (86.42%) |
+| verdict agreement | 9,407 of 9,514 (98.88%) |
+| logical agreement | 8,226 of 9,514 (86.46%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, manyan rejects | 72 |
+| SANY accepts, manyan rejects | 68 |
 | SANY rejects, manyan accepts | 39 |
 | both reject, first error at another position | 1,172 |
 | both reject at the same position, another error class | 9 |
