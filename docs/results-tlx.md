@@ -11,19 +11,19 @@ The figures below are regenerated automatically, at most hourly, whenever tlx's 
 
 | | |
 |---|---|
-| upstream commit | [`23a7cb2891ca`](https://github.com/tlaplus-x/tlx/tree/23a7cb2891ca660397cc2824c874032c7647c6a2) on `main` |
-| commit date | 2026-12-18T22:22:45-08:00 |
-| version | `tlx 0.3.2 23a7cb2891ca via tlxcheck (rustc 1.100.1)` |
+| upstream commit | [`534806362363`](https://github.com/tlaplus-x/tlx/tree/53480636236397a17f900c5ad8946ed052450ab4) on `main` |
+| commit date | 2026-12-19T00:27:53-08:00 |
+| version | `tlx 0.3.2 534806362363 via tlxcheck (rustc 1.100.1)` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
 | verdict agreement | 9,184 of 9,514 (96.53%) |
-| logical agreement | 6,271 of 9,514 (65.91%) |
+| logical agreement | 6,268 of 9,514 (65.88%) |
 
 | disagreement | cases |
 |---|---:|
 | SANY accepts, tlx rejects | 162 |
 | SANY rejects, tlx accepts | 168 |
-| both reject, first error at another position | 2,864 |
+| both reject, first error at another position | 2,867 |
 | both reject at the same position, another error class | 49 |
 | tlx crashed | 0 |
 | tlx ran out of time | 0 |
