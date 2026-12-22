@@ -508,7 +508,7 @@
   },
   "v1.8.0": {
    "branch": "main",
-   "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+   "class_digest": "1dfe1ed8eff9a146a09ee8fff32df1c6457a64ca3e47f15ef25cdb738d656614",
    "coverage": {
     "adapters": [
      {
@@ -590,10 +590,10 @@
     },
     "status": "ok"
    },
-   "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+   "oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
    "rubric_version": "2",
-   "tag": "oracle/v1.8.0-5073dc5/r1",
-   "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+   "tag": "oracle/v1.8.0-7c00e6c/r1",
+   "tlaplus_commit": "7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e"
   }
  }
 }
