@@ -8,26 +8,26 @@
     "class": 9,
     "crash": 0,
     "no-answer": 0,
-    "position": 1164,
-    "sany-accepts-impl-rejects": 69,
+    "position": 1163,
+    "sany-accepts-impl-rejects": 53,
     "sany-rejects-impl-accepts": 37,
     "timeout": 0
    },
    "logical": {
-    "agree": 8235,
-    "pct": "86.56"
+    "agree": 8252,
+    "pct": "86.74"
    },
    "oracle": {
     "label": "v1.8.0",
-    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+    "sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "tlaplus_commit": "7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e"
    },
    "repo": "https://github.com/soasme/manyan",
    "results": "results/implementations/manyan/",
    "scored": 9514,
    "verdict": {
-    "agree": 9408,
-    "pct": "98.89"
+    "agree": 9424,
+    "pct": "99.05"
    },
    "version": "manyan version 0.33.2"
   },
