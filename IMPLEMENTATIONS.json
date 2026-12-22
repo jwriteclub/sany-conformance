@@ -95,32 +95,32 @@
   },
   "warpspec": {
    "branch": "master",
-   "commit": "d7af49c80f689b2686612322504e29a07a0d0db0",
-   "commit_date": "2026-12-22T00:30:55-06:00",
+   "commit": "cf121d500b73c4c5ae80ee0b27498cb2a502e079",
+   "commit_date": "2026-12-22T06:17:33-06:00",
    "disagreements": {
     "class": 27,
     "crash": 0,
     "no-answer": 0,
-    "position": 296,
+    "position": 297,
     "sany-accepts-impl-rejects": 0,
-    "sany-rejects-impl-accepts": 0,
+    "sany-rejects-impl-accepts": 16,
     "timeout": 0
    },
    "logical": {
-    "agree": 9191,
-    "pct": "96.61"
+    "agree": 9174,
+    "pct": "96.43"
    },
    "oracle": {
     "label": "v1.8.0",
-    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+    "sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "tlaplus_commit": "7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e"
    },
    "repo": "https://github.com/praveenperera/warpspec",
    "results": "results/implementations/warpspec/",
    "scored": 9514,
    "verdict": {
-    "agree": 9514,
-    "pct": "100.00"
+    "agree": 9498,
+    "pct": "99.83"
    },
    "version": "warpspec 0.5.0"
   }
