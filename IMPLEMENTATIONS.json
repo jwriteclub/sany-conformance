@@ -2,20 +2,20 @@
  "implementations": {
   "manyan": {
    "branch": "main",
-   "commit": "a73046bf79b9e2852ff0a81c2d50b3251dfb6191",
-   "commit_date": "2026-12-22T22:07:28+13:00",
+   "commit": "81f8aeaf296bb0081879da60eaa384fcaee1913e",
+   "commit_date": "2026-12-23T09:34:28+13:00",
    "disagreements": {
     "class": 9,
     "crash": 0,
     "no-answer": 0,
-    "position": 1163,
+    "position": 1162,
     "sany-accepts-impl-rejects": 53,
-    "sany-rejects-impl-accepts": 37,
+    "sany-rejects-impl-accepts": 36,
     "timeout": 0
    },
    "logical": {
-    "agree": 8252,
-    "pct": "86.74"
+    "agree": 8254,
+    "pct": "86.76"
    },
    "oracle": {
     "label": "v1.8.0",
@@ -26,10 +26,10 @@
    "results": "results/implementations/manyan/",
    "scored": 9514,
    "verdict": {
-    "agree": 9424,
-    "pct": "99.05"
+    "agree": 9425,
+    "pct": "99.06"
    },
-   "version": "manyan version 0.33.2"
+   "version": "manyan version 0.34.0"
   },
   "prudence": {
    "branch": "main",
