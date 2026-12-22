@@ -3,9 +3,9 @@
   "class": 49,
   "crash": 0,
   "no-answer": 0,
-  "position": 2867,
+  "position": 2868,
   "sany-accepts-impl-rejects": 162,
-  "sany-rejects-impl-accepts": 168,
+  "sany-rejects-impl-accepts": 184,
   "timeout": 0
  },
  "excluded": {
@@ -14,13 +14,13 @@
   "sany_crash": 30
  },
  "logical": {
-  "agree": 6268,
-  "pct": "65.88"
+  "agree": 6251,
+  "pct": "65.70"
  },
- "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
+ "oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
  "scored": 9514,
  "verdict": {
-  "agree": 9184,
-  "pct": "96.53"
+  "agree": 9168,
+  "pct": "96.36"
  }
 }
