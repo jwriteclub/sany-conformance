@@ -33,20 +33,20 @@
   },
   "prudence": {
    "branch": "main",
-   "commit": "82c3e93407738a7d8d36456b6e1328ad5b34d2c9",
-   "commit_date": "2026-12-17T10:20:48-07:00",
+   "commit": "74b9adb02ac82499cf56eaceb2d93058d39c025d",
+   "commit_date": "2026-12-22T01:11:25-07:00",
    "disagreements": {
     "class": 0,
     "crash": 0,
     "no-answer": 0,
-    "position": 0,
-    "sany-accepts-impl-rejects": 0,
+    "position": 1,
+    "sany-accepts-impl-rejects": 16,
     "sany-rejects-impl-accepts": 0,
     "timeout": 0
    },
    "logical": {
-    "agree": 9514,
-    "pct": "100.00"
+    "agree": 9497,
+    "pct": "99.82"
    },
    "oracle": {
     "label": "v1.8.0",
@@ -57,10 +57,10 @@
    "results": "results/implementations/prudence/",
    "scored": 9514,
    "verdict": {
-    "agree": 9514,
-    "pct": "100.00"
+    "agree": 9498,
+    "pct": "99.83"
    },
-   "version": "prudence 82c3e9340773 (library), driver cmd/compare -rows, go1.26.10"
+   "version": "prudence 74b9adb02ac8 (library), driver cmd/compare -rows, go1.26.10"
   },
   "tlx": {
    "branch": "main",

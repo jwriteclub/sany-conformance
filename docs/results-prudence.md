@@ -22,19 +22,19 @@ Prudence's public repository is a curated export of my development tree, synced 
 
 | | |
 |---|---|
-| upstream commit | [`82c3e9340773`](https://github.com/jwriteclub/prudence/tree/82c3e93407738a7d8d36456b6e1328ad5b34d2c9) on `main` |
-| commit date | 2026-12-17T10:20:48-07:00 |
-| version | `prudence 82c3e9340773 (library), driver cmd/compare -rows, go1.26.10` |
+| upstream commit | [`74b9adb02ac8`](https://github.com/jwriteclub/prudence/tree/74b9adb02ac82499cf56eaceb2d93058d39c025d) on `main` |
+| commit date | 2026-12-22T01:11:25-07:00 |
+| version | `prudence 74b9adb02ac8 (library), driver cmd/compare -rows, go1.26.10` |
 | scored against | SANY v1.8.0 (tlaplus `5073dc59fc5b`), `expected/oracle.jsonl` sha256 `53eadb75f778` |
 | cases scored | 9,514 |
-| verdict agreement | 9,514 of 9,514 (100.00%) |
-| logical agreement | 9,514 of 9,514 (100.00%) |
+| verdict agreement | 9,498 of 9,514 (99.83%) |
+| logical agreement | 9,497 of 9,514 (99.82%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, prudence rejects | 0 |
+| SANY accepts, prudence rejects | 16 |
 | SANY rejects, prudence accepts | 0 |
-| both reject, first error at another position | 0 |
+| both reject, first error at another position | 1 |
 | both reject at the same position, another error class | 0 |
 | prudence crashed | 0 |
 | prudence ran out of time | 0 |
