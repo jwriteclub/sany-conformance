@@ -7,8 +7,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "assert-disabled",
    "precondition": {
@@ -39,8 +39,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "field-facts",
    "precondition": {
@@ -48,17 +48,17 @@
     "arms_unreached": 0,
     "conditionals_always_jump": 1,
     "conditionals_never_jump": 2,
-    "fields_known": 7282,
+    "fields_known": 7283,
     "methods_failed": 0,
     "methods_reached": 2163,
     "params_known": 1794,
-    "params_top": 3562,
+    "params_top": 3559,
     "results_known": 7477,
     "rounds": 9,
-    "sites_unknown": 4566,
+    "sites_unknown": 4567,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1912,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
@@ -81,8 +81,8 @@
     "cases": 9549,
     "result": "identical",
     "rewritten_class_sha256": "47ccb70dd6d09c36c2024a2e458f609279f5330908fba7789451e63086a7e29e",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "lexer-dead-arms",
    "precondition": {
@@ -118,8 +118,8 @@
     "cases": 9549,
     "result": "identical",
     "rewritten_class_sha256": "f5ea9959f557e343482fd84ac78ae8c5117dff4814a0c29e0d71b2179f5556b1",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "ntk-recompute",
    "precondition": {
@@ -149,8 +149,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "null-after-deref",
    "precondition": {
@@ -179,8 +179,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "param-facts",
    "precondition": {
@@ -192,13 +192,13 @@
     "methods_failed": 0,
     "methods_reached": 2163,
     "params_known": 1795,
-    "params_top": 3562,
+    "params_top": 3559,
     "results_known": 0,
     "rounds": 7,
-    "sites_unknown": 4566,
+    "sites_unknown": 4567,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1912,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
@@ -222,8 +222,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "redundant-int-retest",
    "precondition": {
@@ -252,8 +252,8 @@
     "group": "intraproc-dead-arms",
     "result": "identical",
     "rewritten_class_sha256": "93fca7d11fc8fc0d3d51776aed058c3d5ee9078fad2a35e1a6347838f9cd8fae",
-    "rewritten_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "stock_oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068"
+    "rewritten_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "stock_oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58"
    },
    "id": "return-facts",
    "precondition": {
@@ -265,13 +265,13 @@
     "methods_failed": 0,
     "methods_reached": 2163,
     "params_known": 1795,
-    "params_top": 3562,
+    "params_top": 3559,
     "results_known": 7477,
     "rounds": 7,
-    "sites_unknown": 4566,
+    "sites_unknown": 4567,
     "top_edge": 44,
     "top_entry": 17,
-    "top_handle": 1915,
+    "top_handle": 1912,
     "top_jdk": 43,
     "top_jdk-declared": 1053,
     "top_outside": 189,
@@ -1723,7 +1723,7 @@
    "generated": false,
    "headline": false,
    "methods_reached": 10,
-   "total": 356
+   "total": 357
   },
   {
    "class": "tlc2/tool/StatefulRuntimeException",
@@ -1954,10 +1954,10 @@
   "root": "tla2sany"
  },
  "jar": {
-  "class_digest": "330d17a0126b12967de6204772735d58df5e72ce8b830961c57b97dd0534dec1",
+  "class_digest": "1dfe1ed8eff9a146a09ee8fff32df1c6457a64ca3e47f15ef25cdb738d656614",
   "class_entries": 211,
   "source": "build",
-  "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+  "tlaplus_commit": "7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e"
  },
  "jvm": {
   "java.runtime.version": "17.0.21+9",
@@ -1974,15 +1974,15 @@
   "-Duser.timezone=UTC"
  ],
  "misses": {
-  "count": 2920,
-  "sha256": "bdfba50f753832901f0d5150a573aada1a6f67a0284bb3087164d5e878122650"
+  "count": 2921,
+  "sha256": "e981310306fe7be7988096e13c1b652d36d8518b530cfe7e0539c397242305d1"
  },
  "only": null,
  "other_reached": {
   "all": {
    "covered": 2874,
-   "pct": "68.44",
-   "total": 4199
+   "pct": "68.43",
+   "total": 4200
   },
   "note": "reached from the same entries but outside the headline root; never part of the headline",
   "packages": [
@@ -2005,7 +2005,7 @@
     "methods_reached": 14,
     "package": "tlc2",
     "pct": "0.00",
-    "total": 358
+    "total": 359
    },
    {
     "covered": 85,
@@ -2018,7 +2018,7 @@
  },
  "per_setting": false,
  "quarantined": 0,
- "results_sha256": "eda61b3ad364ddd60df199f3b87bf4c92635c50ee46edd90eacb60a65922fd13",
+ "results_sha256": "33b344e7c3e2fa5c4c839b600c23525e59b298b2aecb1db2fca07a296deb21b1",
  "rubric_files": {
   "VERSION": "53c234e5e8472b6ac51c1ae1cab3fe06fad053beb8ebfd8977b010655bfdd3c3",
   "coverage-sample.txt": "df7f7f14c45ee2427f214690d5cc4a0a63eb1c81bb39596428565b7bb8b8110e",
@@ -2144,7 +2144,7 @@
  },
  "unit": "JaCoCo branch outcome (class, method, descriptor, instruction ordinal, arm) of a stock class",
  "units": {
-  "count": 14185,
-  "sha256": "4b4ad3afb759709f4c990e16b7a04353565c04ade127a6512d255d8895ba4fb9"
+  "count": 14186,
+  "sha256": "3bad05b329343cedd732362299c647e80991d0be616bc9855c66e559169d2558"
  }
 }
