@@ -54,8 +54,10 @@ The harness column (`harness.*` in each row) was recorded once, at `dc6a944`. Tr
 |---|---|---|---|
 | v1.7.0 to v1.7.4 | each release's | the release asset, checked by SHA-256 | the releases before v1.8.0 |
 | 2026.11.02.164701 | `dc6a944` | built from source | the corpus's first reference |
-| 2026.11.06.005304, 2026.11.06.222357, 2026.11.15.002146, 2026.11.26.020825 | `3ec1cc4`, `d8fb231`, `bc1b506`, `1138302` | built from source | a selection of upstream's dated tags since `dc6a944` |
-| v1.8.0 | `5073dc5` | built from source | the latest release |
+| 2026.11.06.005304, 2026.11.06.222357, 2026.11.15.002146, 2026.11.26.020825, 2026.12.03.193208 | `3ec1cc4`, `d8fb231`, `bc1b506`, `1138302`, `5073dc5` | built from source | a selection of upstream's dated tags since `dc6a944` |
+| v1.8.0 | `7c00e6c` | built from source | the latest release |
+
+Upstream has moved the `v1.8.0` tag twice. The 2026-11-03 pre-release was at `dc6a944` plus seven commits; it was re-cut on 2026-12-03 at `5073dc5`; and the final release, published 2026-12-16, is at `7c00e6c`. Between `5073dc5` and `7c00e6c` the only change under `tla2sany/` and `util/` is in three standard modules: `TLCExt.tla` drops `Trace` (upstream `3ebc60ced`), and `_TLCTrace.tla` and `_JsonTrace.tla` follow. The class digest changes with them (`330d17a0…` to `1dfe1ed8…`); the release asset has the same class digest as the source build of `7c00e6c`. The oracles recorded under `oracle/v1.8.0-5073dc5/` stay as they are; `5073dc5` is now recorded under its dated tag, `2026.12.03.193208`.
 
 Releases before v1.8.0 use their published jars. Building 2020 to 2024 sources with today's toolchain is a risk that buys nothing. Each asset is pinned by SHA-256, so an asset that moves fails the run instead of changing what is recorded. For a release asset, the commit is the `X-Git-Revision` in the jar's manifest; for v1.7.1 that is `cdddf55`, not the tag's commit.
 
@@ -67,9 +69,9 @@ Some targets give identical oracles on the current corpus (9,549 cases), byte fo
 - `d8fb231` and `bc1b506`;
 - v1.7.1, v1.7.2, v1.7.3 and v1.7.4, which also have the same class digest.
 
-`1138302` and v1.8.0 have the same class digest but not the same oracle. They differ on one case, `B-test-model-pcal-github1524-661988`, whose stdout has a PlusCal warning under `1138302` and not under v1.8.0. That difference comes from `pcal/`, which the class digest does not cover. In the logical tier the two match.
+`1138302` and `5073dc5` (2026.12.03.193208, the earlier v1.8.0 cut) have the same class digest but not the same oracle. They differ on one case, `B-test-model-pcal-github1524-661988`, whose stdout has a PlusCal warning under `1138302` and not under `5073dc5`. That difference comes from `pcal/`, which the class digest does not cover. In the logical tier the two match.
 
-On the current corpus v1.8.0 differs from `dc6a944` on 111 cases in the logical tier and on 112 in the `cli` and `shape` tiers (the extra one is the PlusCal case above). In the logical tier, 64 differ in verdict (62 accepted by `dc6a944` and rejected by v1.8.0, 2 the other way), 105 in first position and 103 in the `-error-codes` exit. On the 9,453 cases of the November corpus the figure was 77. v1.7.4 differs from `dc6a944` in verdict on 442 cases. v1.7.x has no `-error-codes` switch, so its rows have no `exit_error_codes` and its verdict comes from SANY's text alone.
+On the current corpus `5073dc5` differs from `dc6a944` on 111 cases in the logical tier and on 112 in the `cli` and `shape` tiers (the extra one is the PlusCal case above). In the logical tier, 64 differ in verdict (62 accepted by `dc6a944` and rejected by `5073dc5`, 2 the other way), 105 in first position and 103 in the `-error-codes` exit. On the 9,453 cases of the November corpus the figure was 77. The final v1.8.0, `7c00e6c`, differs from `5073dc5` on 18 cases: 16 in verdict (accepted by `5073dc5` and rejected by `7c00e6c`, which no longer has `TLCExt!Trace`), one more in first position and one more in its printed output only. v1.7.4 differs from `dc6a944` in verdict on 442 cases. v1.7.x has no `-error-codes` switch, so its rows have no `exit_error_codes` and its verdict comes from SANY's text alone.
 
 To see how two versions differ, compare their canonical oracles:
 
@@ -90,7 +92,7 @@ Once that is merged, `poll` sees a target with no oracle and dispatches the orac
 
 ## What "deterministic" means here
 
-The same jar, the same toolchain, the same rubric and the same corpus give the same bytes: `expected/oracle.jsonl`, and for coverage `coverage.json`, `units.tsv.gz` and `misses.tsv`. That holds however the cases are split into shards and jobs. The recorder refuses to run unless the JVM reports what `rubric/env.expect` says. The jar is identified by its class digest, the SHA-256 of its `tla2sany/` and `util/` entries, so two builds of the same commit that differ only in their build date count as the same jar. The digest does not cover `pcal/`, so two jars with the same digest can still give different output: `1138302` and v1.8.0 do, on one case.
+The same jar, the same toolchain, the same rubric and the same corpus give the same bytes: `expected/oracle.jsonl`, and for coverage `coverage.json`, `units.tsv.gz` and `misses.tsv`. That holds however the cases are split into shards and jobs. The recorder refuses to run unless the JVM reports what `rubric/env.expect` says. The jar is identified by its class digest, the SHA-256 of its `tla2sany/` and `util/` entries, so two builds of the same commit that differ only in their build date count as the same jar. The digest does not cover `pcal/`, so two jars with the same digest can still give different output: `1138302` and `5073dc5` do, on one case.
 
 What would vary between runs is kept out of the oracle: wall time, paths, the environment, progress lines, the banner and Java stack frames. Raw output is kept in `diagnostics.jsonl.gz`, which is never compared.
 

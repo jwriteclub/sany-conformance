@@ -17,7 +17,7 @@ Every row of every `manifest.jsonl` has `licence.spdx` and `licence.file`. `lice
 
 | repository | commit | licence | holders |
 |---|---|---|---|
-| tlaplus/tlaplus | `5073dc59fc5b` (v1.8.0) | MIT | 199? HP Corporation; 2003 Microsoft Corporation; 2023 Linux Foundation |
+| tlaplus/tlaplus | `5073dc59fc5b` (2026.12.03.193208; the `LICENSE` file is unchanged at v1.8.0, `7c00e6c`) | MIT | 199? HP Corporation; 2003 Microsoft Corporation; 2023 Linux Foundation |
 | tlaplus/Examples | `0e32a039a428` | MIT | 2016: The TLA+ project and other contributors |
 | tlaplus/CommunityModules | `1805e9d5e1ce` | MIT | 2019 TLA+ |
 | tlaplus/rfcs | `f917f9c83769` | MIT | 2025 Linux Foundation |
