@@ -3,8 +3,8 @@
   "class": 9,
   "crash": 0,
   "no-answer": 0,
-  "position": 1165,
-  "sany-accepts-impl-rejects": 67,
+  "position": 1164,
+  "sany-accepts-impl-rejects": 69,
   "sany-rejects-impl-accepts": 37,
   "timeout": 0
  },
@@ -14,13 +14,13 @@
   "sany_crash": 30
  },
  "logical": {
-  "agree": 8236,
-  "pct": "86.57"
+  "agree": 8235,
+  "pct": "86.56"
  },
  "oracle_sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
  "scored": 9514,
  "verdict": {
-  "agree": 9410,
-  "pct": "98.91"
+  "agree": 9408,
+  "pct": "98.89"
  }
 }
