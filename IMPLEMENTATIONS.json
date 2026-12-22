@@ -39,26 +39,26 @@
     "class": 0,
     "crash": 0,
     "no-answer": 0,
-    "position": 1,
-    "sany-accepts-impl-rejects": 16,
+    "position": 0,
+    "sany-accepts-impl-rejects": 0,
     "sany-rejects-impl-accepts": 0,
     "timeout": 0
    },
    "logical": {
-    "agree": 9497,
-    "pct": "99.82"
+    "agree": 9514,
+    "pct": "100.00"
    },
    "oracle": {
     "label": "v1.8.0",
-    "sha256": "53eadb75f77827303648c69524a5440b5226420149aa7c1ea1c283351c976068",
-    "tlaplus_commit": "5073dc59fc5b1e90558b178f034f910a0d1aab2d"
+    "sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
+    "tlaplus_commit": "7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e"
    },
    "repo": "https://github.com/jwriteclub/prudence",
    "results": "results/implementations/prudence/",
    "scored": 9514,
    "verdict": {
-    "agree": 9498,
-    "pct": "99.83"
+    "agree": 9514,
+    "pct": "100.00"
    },
    "version": "prudence 74b9adb02ac8 (library), driver cmd/compare -rows, go1.26.10"
   },
