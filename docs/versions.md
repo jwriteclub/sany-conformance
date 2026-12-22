@@ -54,8 +54,10 @@ The harness column (`harness.*` in each row) was recorded once, at `dc6a944`. Tr
 |---|---|---|---|
 | v1.7.0 to v1.7.4 | each release's | the release asset, checked by SHA-256 | the releases before v1.8.0 |
 | 2026.11.02.164701 | `dc6a944` | built from source | the corpus's first reference |
-| 2026.11.06.005304, 2026.11.06.222357, 2026.11.15.002146, 2026.11.26.020825 | `3ec1cc4`, `d8fb231`, `bc1b506`, `1138302` | built from source | a selection of upstream's dated tags since `dc6a944` |
-| v1.8.0 | `5073dc5` | built from source | the latest release |
+| 2026.11.06.005304, 2026.11.06.222357, 2026.11.15.002146, 2026.11.26.020825, 2026.12.03.193208 | `3ec1cc4`, `d8fb231`, `bc1b506`, `1138302`, `5073dc5` | built from source | a selection of upstream's dated tags since `dc6a944` |
+| v1.8.0 | `7c00e6c` | built from source | the latest release |
+
+Upstream has moved the `v1.8.0` tag twice. The 2026-11-03 pre-release was at `dc6a944` plus seven commits; it was re-cut on 2026-12-03 at `5073dc5`; and the final release, published 2026-12-16, is at `7c00e6c`. Between `5073dc5` and `7c00e6c` the only change under `tla2sany/` and `util/` is in three standard modules: `TLCExt.tla` drops `Trace` (upstream `3ebc60ced`), and `_TLCTrace.tla` and `_JsonTrace.tla` follow. The class digest changes with them (`330d17a0…` to `1dfe1ed8…`); the release asset has the same class digest as the source build of `7c00e6c`. The oracles recorded under `oracle/v1.8.0-5073dc5/` stay as they are; `5073dc5` is now recorded under its dated tag, `2026.12.03.193208`.
 
 Releases before v1.8.0 use their published jars. Building 2020 to 2024 sources with today's toolchain is a risk that buys nothing. Each asset is pinned by SHA-256, so an asset that moves fails the run instead of changing what is recorded. For a release asset, the commit is the `X-Git-Revision` in the jar's manifest; for v1.7.1 that is `cdddf55`, not the tag's commit.
 

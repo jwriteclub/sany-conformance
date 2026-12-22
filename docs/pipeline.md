@@ -104,7 +104,7 @@ eval "$(scripts/toolchain)"                        # pinned JDK, Ant and JaCoCo
 export LC_ALL=C.UTF-8 TZ=UTC                       # rubric/oracle.conf's environment
 scripts/oracle env-check --java "$JAVA_HOME/bin/java"
 
-commit=5073dc59fc5b1e90558b178f034f910a0d1aab2d   # v1.8.0
+commit=7c00e6c4f31e587b17fdd8a9a619ddd150d2bd6e   # v1.8.0
 scripts/get-jar "$commit" "" "" .work/jar          # builds with scripts/build-jar
 
 scripts/oracle record --jar .work/jar/tla2tools.jar --java "$JAVA_HOME/bin/java" --out .work/oracle
