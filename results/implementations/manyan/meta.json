@@ -2,9 +2,9 @@
  "adapter_sha256": "3101452761e4304b11812498f44baf9f952b61778f567290b01443cfb6aec205",
  "branch": "main",
  "cases_run": 9544,
- "commit": "da970807992c34eb3db67d0c9bd36c688707e707",
- "commit_date": "2026-12-23T22:57:39+13:00",
- "corpus_commit": "5a8e621cddd303ee1c695cde444d0a6da29446ad",
+ "commit": "b59595d63b810e1b8d863405500f68fb08923f5e",
+ "commit_date": "2026-12-23T23:05:40+13:00",
+ "corpus_commit": "f3d052a286535b11b81ba1d30405d8a95c22d0e4",
  "corpus_sha256": "82d288f62fc979e40a210fcf09fb882a8b1579cd4f90b8385efa6057d29b9297",
  "impl_sha256": "30465fb0aeff7d78e6dfb269b08c30259d2545cb2487f0a32d9c2f162c810a25",
  "implementation": "manyan",
@@ -29,5 +29,5 @@
   "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)"
  },
  "verify_sha256": "ec613994aaf83c4a5fa58981ec343369c9999304ecbfdc21e6664fb290280632",
- "version": "manyan version 0.34.0"
+ "version": "manyan version 0.35.0"
 }
