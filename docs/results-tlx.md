@@ -11,17 +11,17 @@ The figures below are regenerated automatically, at most hourly, whenever tlx's 
 
 | | |
 |---|---|
-| upstream commit | [`97da9481f956`](https://github.com/tlaplus-x/tlx/tree/97da9481f956057e9e1d861ba12eda53ddcb2d4d) on `main` |
-| commit date | 2026-12-22T23:27:44+08:00 |
-| version | `tlx 0.3.3 97da9481f956 via tlxcheck (rustc 1.100.1)` |
+| upstream commit | [`a435a8413f2d`](https://github.com/tlaplus-x/tlx/tree/a435a8413f2d5b820961b1eb0fac11fa6a5342bc) on `main` |
+| commit date | 2026-12-23T12:33:05+08:00 |
+| version | `tlx 0.3.3 a435a8413f2d via tlxcheck (rustc 1.100.1)` |
 | scored against | SANY v1.8.0 (tlaplus `7c00e6c4f31e`), `expected/oracle.jsonl` sha256 `a08559fb7ab1` |
 | cases scored | 9,514 |
-| verdict agreement | 9,168 of 9,514 (96.36%) |
-| logical agreement | 6,251 of 9,514 (65.70%) |
+| verdict agreement | 9,171 of 9,514 (96.39%) |
+| logical agreement | 6,254 of 9,514 (65.73%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, tlx rejects | 162 |
+| SANY accepts, tlx rejects | 159 |
 | SANY rejects, tlx accepts | 184 |
 | both reject, first error at another position | 2,868 |
 | both reject at the same position, another error class | 49 |
