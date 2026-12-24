@@ -64,15 +64,15 @@
   },
   "tlx": {
    "branch": "main",
-   "commit": "e9c8579f2fbe9ba954b4bb0ec3b3d644b03cb8a7",
-   "commit_date": "2026-12-24T15:27:36+08:00",
+   "commit": "3ec485078796120e1d48a8cf9f0d56dae99a0925",
+   "commit_date": "2026-12-25T06:27:17+08:00",
    "disagreements": {
     "class": 49,
     "crash": 0,
     "no-answer": 0,
-    "position": 2868,
+    "position": 2871,
     "sany-accepts-impl-rejects": 159,
-    "sany-rejects-impl-accepts": 184,
+    "sany-rejects-impl-accepts": 181,
     "timeout": 0
    },
    "logical": {
@@ -88,10 +88,10 @@
    "results": "results/implementations/tlx/",
    "scored": 9514,
    "verdict": {
-    "agree": 9171,
-    "pct": "96.39"
+    "agree": 9174,
+    "pct": "96.43"
    },
-   "version": "tlx 0.3.3 e9c8579f2fbe via tlxcheck (rustc 1.100.1)"
+   "version": "tlx 0.3.3 3ec485078796 via tlxcheck (rustc 1.100.1)"
   },
   "warpspec": {
    "branch": "master",
