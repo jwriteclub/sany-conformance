@@ -1,10 +1,10 @@
 {
  "disagreements": {
-  "class": 49,
+  "class": 50,
   "crash": 0,
   "no-answer": 0,
-  "position": 2871,
-  "sany-accepts-impl-rejects": 159,
+  "position": 2855,
+  "sany-accepts-impl-rejects": 148,
   "sany-rejects-impl-accepts": 181,
   "timeout": 0
  },
@@ -14,13 +14,13 @@
   "sany_crash": 30
  },
  "logical": {
-  "agree": 6254,
-  "pct": "65.73"
+  "agree": 6280,
+  "pct": "66.01"
  },
  "oracle_sha256": "a08559fb7ab1a8237a19fc80b118456472beceeeffefe83e54edd019773b1e58",
  "scored": 9514,
  "verdict": {
-  "agree": 9174,
-  "pct": "96.43"
+  "agree": 9185,
+  "pct": "96.54"
  }
 }
