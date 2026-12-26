@@ -11,9 +11,9 @@ The figures below are regenerated automatically, at most hourly, whenever tlx's 
 
 | | |
 |---|---|
-| upstream commit | [`e5f73078a8f8`](https://github.com/tlaplus-x/tlx/tree/e5f73078a8f8f6f16ce8cf93838e52ef0afc3954) on `main` |
-| commit date | 2026-12-26T09:11:39+08:00 |
-| version | `tlx 0.3.3 e5f73078a8f8 via tlxcheck (rustc 1.100.1)` |
+| upstream commit | [`2f6c1539870c`](https://github.com/tlaplus-x/tlx/tree/2f6c1539870c79a31c1c86b3e86269fb71096bca) on `main` |
+| commit date | 2026-12-26T11:38:20+08:00 |
+| version | `tlx 0.3.3 2f6c1539870c via tlxcheck (rustc 1.100.1)` |
 | scored against | SANY v1.8.0 (tlaplus `7c00e6c4f31e`), `expected/oracle.jsonl` sha256 `a08559fb7ab1` |
 | cases scored | 9,514 |
 | verdict agreement | 9,185 of 9,514 (96.54%) |
