@@ -13,20 +13,20 @@ Two things about how I read manyan's answer affect the figures. manyan exits 150
 
 | | |
 |---|---|
-| upstream commit | [`2d35c2140a5f`](https://github.com/soasme/manyan/tree/2d35c2140a5f771fa7da21fe0c1df0e5d7cb8fab) on `main` |
-| commit date | 2026-12-27T21:24:07+13:00 |
-| version | `manyan version 0.36.11` |
+| upstream commit | [`96bc9e1950af`](https://github.com/soasme/manyan/tree/96bc9e1950afd7fc3b634efcddbf95aaf87b0121) on `main` |
+| commit date | 2026-12-27T22:42:23+13:00 |
+| version | `manyan version 0.36.12` |
 | scored against | SANY v1.8.0 (tlaplus `7c00e6c4f31e`), `expected/oracle.jsonl` sha256 `a08559fb7ab1` |
 | cases scored | 9,514 |
-| verdict agreement | 9,398 of 9,514 (98.78%) |
-| logical agreement | 8,459 of 9,514 (88.91%) |
+| verdict agreement | 9,402 of 9,514 (98.82%) |
+| logical agreement | 8,474 of 9,514 (89.07%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, manyan rejects | 43 |
+| SANY accepts, manyan rejects | 39 |
 | SANY rejects, manyan accepts | 73 |
-| both reject, first error at another position | 928 |
-| both reject at the same position, another error class | 11 |
+| both reject, first error at another position | 916 |
+| both reject at the same position, another error class | 12 |
 | manyan crashed | 0 |
 | manyan ran out of time | 0 |
 | manyan gave no answer | 0 |
