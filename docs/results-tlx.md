@@ -11,22 +11,22 @@ The figures below are regenerated automatically, at most hourly, whenever tlx's 
 
 | | |
 |---|---|
-| upstream commit | [`b98a188139b4`](https://github.com/tlaplus-x/tlx/tree/b98a188139b400313810f2c3120b6d3cd13353db) on `main` |
-| commit date | 2026-12-27T06:22:55+08:00 |
-| version | `tlx 0.3.3 b98a188139b4 via tlxcheck (rustc 1.100.1)` |
+| upstream commit | [`681c1878c3c4`](https://github.com/tlaplus-x/tlx/tree/681c1878c3c4e407f8c23fe47c9158599165964f) on `main` |
+| commit date | 2026-12-27T17:23:56+08:00 |
+| version | `tlx 0.3.3 681c1878c3c4 via tlxcheck (rustc 1.100.1)` |
 | scored against | SANY v1.8.0 (tlaplus `7c00e6c4f31e`), `expected/oracle.jsonl` sha256 `a08559fb7ab1` |
 | cases scored | 9,514 |
-| verdict agreement | 9,185 of 9,514 (96.54%) |
-| logical agreement | 6,280 of 9,514 (66.01%) |
+| verdict agreement | 9,234 of 9,514 (97.06%) |
+| logical agreement | 6,329 of 9,514 (66.52%) |
 
 | disagreement | cases |
 |---|---:|
-| SANY accepts, tlx rejects | 148 |
-| SANY rejects, tlx accepts | 181 |
+| SANY accepts, tlx rejects | 151 |
+| SANY rejects, tlx accepts | 128 |
 | both reject, first error at another position | 2,855 |
 | both reject at the same position, another error class | 50 |
 | tlx crashed | 0 |
-| tlx ran out of time | 0 |
+| tlx ran out of time | 1 |
 | tlx gave no answer | 0 |
 
 Each disagreement is listed in [`results/implementations/tlx/diff.tsv.gz`](../results/implementations/tlx/diff.tsv.gz).
