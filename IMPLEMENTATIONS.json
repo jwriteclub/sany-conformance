@@ -2,8 +2,8 @@
  "implementations": {
   "manyan": {
    "branch": "main",
-   "commit": "b90864f9857263a1601b0e9732575c04abbc9c03",
-   "commit_date": "2026-12-30T05:06:33+13:00",
+   "commit": "4ef4ed13f0edebd2bb3e851a08fbb30a46f21887",
+   "commit_date": "2026-12-30T06:21:15+13:00",
    "disagreements": {
     "class": 12,
     "crash": 0,
@@ -29,7 +29,7 @@
     "agree": 9402,
     "pct": "98.82"
    },
-   "version": "manyan version 0.38.1"
+   "version": "manyan version 0.38.2"
   },
   "prudence": {
    "branch": "main",
