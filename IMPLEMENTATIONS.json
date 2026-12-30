@@ -64,8 +64,8 @@
   },
   "tlx": {
    "branch": "main",
-   "commit": "648095ae87f386b92139efe429505496d21625a4",
-   "commit_date": "2026-12-30T07:13:59+08:00",
+   "commit": "f7cfcebf1ccb04104a0da53a1fb60aae75c249cb",
+   "commit_date": "2026-12-30T13:11:31+08:00",
    "disagreements": {
     "class": 50,
     "crash": 0,
@@ -91,7 +91,7 @@
     "agree": 9234,
     "pct": "97.06"
    },
-   "version": "tlx 0.4.0 648095ae87f3 via tlxcheck (rustc 1.100.1)"
+   "version": "tlx 0.4.0 f7cfcebf1ccb via tlxcheck (rustc 1.100.1)"
   },
   "warpspec": {
    "branch": "master",
