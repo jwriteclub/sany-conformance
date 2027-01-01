@@ -11,18 +11,18 @@ I build the tip of WarpSpec's `master` branch and run `warpspec sany --json` on 
 
 | | |
 |---|---|
-| upstream commit | [`93385c6f9e18`](https://github.com/praveenperera/warpspec/tree/93385c6f9e182ba0353ec5f37b7510faeabdac28) on `master` |
-| commit date | 2026-12-31T23:35:59-06:00 |
+| upstream commit | [`045ff3efd842`](https://github.com/praveenperera/warpspec/tree/045ff3efd84274c65562af8d02170064e9066b50) on `master` |
+| commit date | 2027-01-01T08:46:02-06:00 |
 | version | `warpspec 0.5.0` |
 | scored against | SANY v1.8.0 (tlaplus `7c00e6c4f31e`), `expected/oracle.jsonl` sha256 `a08559fb7ab1` |
 | cases scored | 9,514 |
-| verdict agreement | 9,498 of 9,514 (99.83%) |
-| logical agreement | 9,174 of 9,514 (96.43%) |
+| verdict agreement | 9,497 of 9,514 (99.82%) |
+| logical agreement | 9,173 of 9,514 (96.42%) |
 
 | disagreement | cases |
 |---|---:|
 | SANY accepts, warpspec rejects | 0 |
-| SANY rejects, warpspec accepts | 16 |
+| SANY rejects, warpspec accepts | 17 |
 | both reject, first error at another position | 297 |
 | both reject at the same position, another error class | 27 |
 | warpspec crashed | 0 |

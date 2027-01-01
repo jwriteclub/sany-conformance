@@ -95,20 +95,20 @@
   },
   "warpspec": {
    "branch": "master",
-   "commit": "93385c6f9e182ba0353ec5f37b7510faeabdac28",
-   "commit_date": "2026-12-31T23:35:59-06:00",
+   "commit": "045ff3efd84274c65562af8d02170064e9066b50",
+   "commit_date": "2027-01-01T08:46:02-06:00",
    "disagreements": {
     "class": 27,
     "crash": 0,
     "no-answer": 0,
     "position": 297,
     "sany-accepts-impl-rejects": 0,
-    "sany-rejects-impl-accepts": 16,
+    "sany-rejects-impl-accepts": 17,
     "timeout": 0
    },
    "logical": {
-    "agree": 9174,
-    "pct": "96.43"
+    "agree": 9173,
+    "pct": "96.42"
    },
    "oracle": {
     "label": "v1.8.0",
@@ -119,8 +119,8 @@
    "results": "results/implementations/warpspec/",
    "scored": 9514,
    "verdict": {
-    "agree": 9498,
-    "pct": "99.83"
+    "agree": 9497,
+    "pct": "99.82"
    },
    "version": "warpspec 0.5.0"
   }
